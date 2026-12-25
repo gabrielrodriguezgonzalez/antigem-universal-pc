@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.0'
+      PC_VERSION: '1.0.1'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -113,6 +113,9 @@ jobs:
           name: AntiGem Universal PC ${{ env.PC_VERSION }} (Windows x64)
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
+
+            **Novedades 1.0.1:** selector de idioma al primer arranque (Español / English, con Español incluido),
+            sección Idioma en Ajustes y acceso directo en el escritorio al instalar.
 
             **Estado:** Fase 1 — ventana de escritorio Compose instalable (sin agentes todavía).
             Próximas fases: bridge Go + OpenCode, login con Token de GitHub, terminal/editor.

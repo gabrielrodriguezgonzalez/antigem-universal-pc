@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.codex.CodexPolicy
+import ai.antigem.desktop.DesktopLanguage
 import ai.antigem.desktop.profile.DesktopAppearancePrefs
 import ai.antigem.desktop.profile.DesktopThemeMode
 import ai.antigem.desktop.profile.EndpointId
@@ -21,12 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.awt.Component
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Desktop Settings destination rendered inside [DesktopNavigationController]'s caller stack.
@@ -68,6 +72,7 @@ internal fun DesktopSettingsPane(
         val colors = MaterialTheme.colorScheme
         val title = when (section) {
             DesktopNavigationController.SETTINGS_APPEARANCE -> L.desktopNav.settingsAppearance
+            DesktopNavigationController.SETTINGS_LANGUAGE -> L.common.language
             DesktopNavigationController.SETTINGS_CONNECTIONS -> L.desktopNav.settingsConnections
             DesktopNavigationController.SETTINGS_CODEX -> L.desktopNav.settingsCodex
             else -> L.desktopNav.settingsTitle
@@ -134,6 +139,13 @@ internal fun DesktopSettingsPane(
                                 )
                                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                                 SettingsLinkRow(
+                                    icon = Icons.Outlined.Language,
+                                    title = L.common.language,
+                                    tag = "settings-link-language",
+                                    onClick = { onNavigateSection(DesktopNavigationController.SETTINGS_LANGUAGE) },
+                                )
+                                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                                SettingsLinkRow(
                                     icon = Icons.Outlined.Hub,
                                     title = L.desktopNav.settingsConnections,
                                     tag = "settings-link-connections",
@@ -151,6 +163,10 @@ internal fun DesktopSettingsPane(
 
                         DesktopNavigationController.SETTINGS_APPEARANCE -> {
                             DesktopAppearanceSettingsContent(appearance, onAppearanceChange)
+                        }
+
+                        DesktopNavigationController.SETTINGS_LANGUAGE -> {
+                            DesktopLanguageSettingsContent()
                         }
 
                         DesktopNavigationController.SETTINGS_CONNECTIONS -> {
@@ -317,6 +333,49 @@ private fun SettingsSwitchRow(
             onCheckedChange = onCheckedChange,
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         )
+    }
+}
+
+@Composable
+private fun DesktopLanguageSettingsContent() {
+    val colors = MaterialTheme.colorScheme
+    val currentId = DesktopLanguage.state.id
+    val scope = rememberCoroutineScope()
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                L.settings.language.appLanguage,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                L.settings.language.appLanguageAbout,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            DesktopLanguage.CHOICES.forEach { choice ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.RadioButton) { scope.launch { DesktopLanguage.applyAndSave(choice.id) } }
+                        .heightIn(min = 52.dp)
+                        .testTag("settings-language-${choice.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RadioButton(
+                        selected = currentId == choice.id,
+                        onClick = { scope.launch { DesktopLanguage.applyAndSave(choice.id) } },
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(choice.nativeName, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                        if (choice.nativeName != choice.englishName) {
+                            Text(choice.englishName, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

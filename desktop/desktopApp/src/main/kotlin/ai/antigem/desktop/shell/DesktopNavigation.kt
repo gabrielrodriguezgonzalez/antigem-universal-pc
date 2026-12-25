@@ -450,6 +450,7 @@ internal class DesktopNavigationController(
     companion object {
         const val SETTINGS_MAIN = "MAIN"
         const val SETTINGS_APPEARANCE = "APPEARANCE"
+        const val SETTINGS_LANGUAGE = "LANGUAGE"
         const val SETTINGS_CONNECTIONS = "CONNECTIONS"
         const val SETTINGS_CODEX = "CODEX"
 
@@ -458,6 +459,7 @@ internal class DesktopNavigationController(
         val DEFAULT_SETTINGS_SECTIONS: Set<String> = setOf(
             SETTINGS_MAIN,
             SETTINGS_APPEARANCE,
+            SETTINGS_LANGUAGE,
             SETTINGS_CONNECTIONS,
             SETTINGS_CODEX,
         )

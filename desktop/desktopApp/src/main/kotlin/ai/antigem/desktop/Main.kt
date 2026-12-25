@@ -23,13 +23,28 @@ fun main(args: Array<String>) {
     val profiles = DesktopProfiles(Preferences(roots))
     val file = profiles.preferences.window(Placement.serializer())
     val appearanceFile = profiles.preferences.appearance()
+    DesktopLanguage.preference = LanguagePreference(roots.config.resolve("language.txt"))
     // Read startup preferences before entering `application {}` so `Window` is mounted on the
     // very first composition (Compose Desktop calls `recomposer.close()` right after `setContent`).
-    val (result, appearanceResult) = runBlocking {
-        val option = args.firstOrNull { it.startsWith("--language=") }
-        if (option != null && !DesktopLanguage.apply(option.substringAfter('='))) {
-            System.err.println("Could not load the requested AntiGem language. Keeping the current language.")
+    val startupLanguage = runBlocking {
+        val option = args.firstOrNull { it.startsWith("--language=") }?.substringAfter('=')?.takeIf { it.isNotBlank() }
+        if (option != null) {
+            if (!DesktopLanguage.apply(option)) {
+                System.err.println("Could not load the requested AntiGem language. Keeping the current language.")
+            }
+            null
+        } else {
+            val saved = DesktopLanguage.savedId()
+            if (saved != null && !DesktopLanguage.apply(saved)) {
+                System.err.println("Could not load the saved AntiGem language. Showing the language chooser.")
+                null
+            } else {
+                saved
+            }
         }
+    }
+    val needsLanguageChoice = args.none { it.startsWith("--language=") } && startupLanguage == null
+    val (result, appearanceResult) = runBlocking {
         file.read() to appearanceFile.read()
     }
     val snapshot = (result as? Access.Ready)?.value
@@ -38,6 +53,15 @@ fun main(args: Array<String>) {
     val initialAppearance = (appearanceSnapshot?.preferences ?: DesktopAppearancePrefs()).normalized()
 
     application {
+        var choosingLanguage by remember { mutableStateOf(needsLanguageChoice) }
+        val languageScope = rememberCoroutineScope { Dispatchers.Main.immediate }
+        if (choosingLanguage) {
+            FirstRunLanguageWindow(onChoose = { id ->
+                languageScope.launch {
+                    if (DesktopLanguage.applyAndSave(id)) choosingLanguage = false
+                }
+            })
+        } else {
         val language = DesktopLanguage.state
         val appScope = rememberCoroutineScope { Dispatchers.Main.immediate }
         val controller = remember { WorkspaceController(appScope, roots, profiles, compatibleVersion()) }
@@ -190,6 +214,7 @@ fun main(args: Array<String>) {
                     quit = ::quit,
                 )
             }
+        }
         }
     }
 }

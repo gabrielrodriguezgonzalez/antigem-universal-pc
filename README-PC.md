@@ -12,7 +12,8 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 | Repositorio nuevo sembrado desde el fork, historial limpio | ✅ |
-| 1 | `TargetFormat.Exe`, icono `.ico`, workflow `build-windows.yml` en `windows-latest` | ✅ (pendiente de ejecutar en Actions) |
+| 1 | `TargetFormat.Exe`, icono `.ico`, workflow `build-windows.yml` en `windows-latest` | ✅ |
+| 1.1 | Selector de idioma al primer arranque y en Ajustes (Español/English), español integrado, acceso directo al escritorio, versión 1.0.1 | ✅ (compilado en Actions) |
 | 2 | Bridge Go para Windows + `opencode.exe` (`@opencode/cli-windows-x64`) | ⏳ |
 | 3 | Primer arranque: login PAT → `git`/`gh` → clonar/sincronizar repos | ⏳ |
 | 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ⏳ |
@@ -43,7 +44,12 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 - `.github/workflows/build-windows.yml` — compilación y publicación del `.exe`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
-- `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}`, `appResourcesRootDir`.
+- `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
+  `appResourcesRootDir`, versión 1.0.1.
+- `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
+  (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
+  del primer arranque. La elección se guarda en `%LOCALAPPDATA%\AntiGem\config\language.txt`.
 - `scripts/make_windows_icon.py` — regenerador del icono.
 
 ## Licencia
