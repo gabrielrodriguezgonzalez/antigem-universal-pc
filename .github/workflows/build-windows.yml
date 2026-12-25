@@ -39,22 +39,31 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: 'agy_ide_bridge/go.mod'
+          cache: false
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure WiX 3.11 (required by jpackage --type exe)
+      - name: Ensure WiX 3.x (required by jpackage --type exe)
         shell: pwsh
         run: |
-          $wix = Get-ChildItem 'C:\Program Files (x86)\WiX Toolset v3.11\bin\candle.exe' -ErrorAction SilentlyContinue
-          if (-not $wix) {
-            choco install wixtoolset --version 3.11.2 -y --no-progress
+          # windows-latest ships WiX 3.14.x; jpackage only needs a 3.x toolset, not exactly 3.11.
+          $candle = Get-ChildItem 'C:\Program Files (x86)\WiX Toolset*' -Filter 'candle.exe' -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $candle) {
+            $cmd = Get-Command 'candle.exe' -ErrorAction SilentlyContinue
+            if ($cmd) { $candle = Get-Item $cmd.Source }
           }
-          $bin = 'C:\Program Files (x86)\WiX Toolset v3.11\bin'
-          if (Test-Path $bin) {
-            "$bin" | Add-Content -Path $env:GITHUB_PATH
-            "WIX311DIRNAME=$bin" | Add-Content -Path $env:GITHUB_ENV
+          if (-not $candle) {
+            choco install wixtoolset -y --no-progress
+            $candle = Get-ChildItem 'C:\Program Files (x86)\WiX Toolset*' -Filter 'candle.exe' -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1
           }
+          if (-not $candle) { throw 'WiX 3.x candle.exe not found' }
+          $bin = Split-Path $candle.FullName -Parent
+          Write-Host "Using WiX from $bin"
+          "$bin" | Add-Content -Path $env:GITHUB_PATH
+          "WIX311DIRNAME=$bin" | Add-Content -Path $env:GITHUB_ENV
 
       # Phase 2 will build agy_ide_bridge.exe here into desktop/desktopApp/resources/windows/.
       # Until then, the packaged window opens without an agent backend.
