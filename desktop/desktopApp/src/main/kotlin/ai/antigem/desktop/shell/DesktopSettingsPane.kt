@@ -2,6 +2,8 @@ package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.codex.CodexPolicy
 import ai.antigem.desktop.DesktopLanguage
+import ai.antigem.desktop.LocalBridgeState
+import ai.antigem.desktop.OpenCodeProvisioner
 import ai.antigem.desktop.profile.DesktopAppearancePrefs
 import ai.antigem.desktop.profile.DesktopThemeMode
 import ai.antigem.desktop.profile.EndpointId
@@ -21,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
@@ -67,6 +70,9 @@ internal fun DesktopSettingsPane(
     onBack: (Long) -> Unit,
     onDone: (Long) -> Unit = onBack,
     modifier: Modifier = Modifier,
+    openCode: OpenCodeProvisioner? = null,
+    bridgeState: LocalBridgeState? = null,
+    onRetryBridge: (() -> Unit)? = null,
 ) {
     EtaSurface(LocalBaseScheme.current) {
         val colors = MaterialTheme.colorScheme
@@ -75,6 +81,7 @@ internal fun DesktopSettingsPane(
             DesktopNavigationController.SETTINGS_LANGUAGE -> L.common.language
             DesktopNavigationController.SETTINGS_CONNECTIONS -> L.desktopNav.settingsConnections
             DesktopNavigationController.SETTINGS_CODEX -> L.desktopNav.settingsCodex
+            DesktopNavigationController.SETTINGS_OPENCODE -> L.opencode.settings.opencodeCli
             else -> L.desktopNav.settingsTitle
         }
 
@@ -158,6 +165,13 @@ internal fun DesktopSettingsPane(
                                     tag = "settings-link-codex",
                                     onClick = { onNavigateSection(DesktopNavigationController.SETTINGS_CODEX) },
                                 )
+                                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                                SettingsLinkRow(
+                                    icon = Icons.Outlined.Code,
+                                    title = L.opencode.settings.opencodeCli,
+                                    tag = "settings-link-opencode",
+                                    onClick = { onNavigateSection(DesktopNavigationController.SETTINGS_OPENCODE) },
+                                )
                             }
                         }
 
@@ -182,6 +196,10 @@ internal fun DesktopSettingsPane(
 
                         DesktopNavigationController.SETTINGS_CODEX -> {
                             DesktopCodexSettingsContent(workspace)
+                        }
+
+                        DesktopNavigationController.SETTINGS_OPENCODE -> {
+                            OpenCodeCard(openCode = openCode, bridgeState = bridgeState, onRetryBridge = onRetryBridge)
                         }
                     }
                 }

@@ -148,7 +148,7 @@ func (h *Handler) debugBridgeInfo(mask func(string) string) map[string]interface
 		"version":     buildinfo.Version(),
 		"pid":         os.Getpid(),
 		"ppid":        os.Getppid(),
-		"uid":         os.Getuid(),
+		"uid":         debugUID(),
 		"uptime_s":    int(time.Since(startTime).Seconds()),
 		"os":          runtime.GOOS,
 		"arch":        runtime.GOARCH,
@@ -254,7 +254,7 @@ func debugListProcs() []debugProc {
 	}
 	uptime := debugUptime()
 	page := int64(os.Getpagesize())
-	uid := os.Getuid()
+	uid := debugUID()
 	var out []debugProc
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())

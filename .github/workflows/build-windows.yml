@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.1'
+      PC_VERSION: '1.0.2'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -65,8 +65,22 @@ jobs:
           "$bin" | Add-Content -Path $env:GITHUB_PATH
           "WIX311DIRNAME=$bin" | Add-Content -Path $env:GITHUB_ENV
 
-      # Phase 2 will build agy_ide_bridge.exe here into desktop/desktopApp/resources/windows/.
-      # Until then, the packaged window opens without an agent backend.
+      - name: Build Go bridge for Windows
+        shell: pwsh
+        working-directory: agy_ide_bridge
+        run: |
+          # pkg/buildinfo embeds ../../version.json; the copy is generated and git-ignored.
+          Copy-Item ..\version.json pkg\buildinfo\version.json -Force
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Force '..\desktop\desktopApp\resources\windows' | Out-Null
+          go build -trimpath -ldflags="-H=windowsgui -s -w -checklinkname=0" `
+            -o '..\desktop\desktopApp\resources\windows\agy_ide_bridge.exe' .
+          $bridge = Get-Item '..\desktop\desktopApp\resources\windows\agy_ide_bridge.exe'
+          Write-Host "Bridge: $($bridge.FullName) ($([math]::Round($bridge.Length / 1MB, 1)) MB)"
+          if ($bridge.Length -lt 5MB) { throw 'agy_ide_bridge.exe looks incomplete' }
+
       - name: Build Windows EXE installer
         shell: pwsh
         run: |
@@ -114,10 +128,12 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.1:** selector de idioma al primer arranque (Español / English, con Español incluido),
-            sección Idioma en Ajustes y acceso directo en el escritorio al instalar.
+            **Novedades 1.0.2:** el instalador incluye el bridge Go (`agy_ide_bridge.exe`) y la app lo arranca
+            y conecta automáticamente en `127.0.0.1:1234`. OpenCode se descarga e instala solo la primera vez
+            (desde el registro oficial de npm, ~250 MB) y su servidor se inicia automáticamente; el estado se ve
+            en la pantalla principal y en Ajustes → OpenCode CLI. Nuevos flags de Windows en el bridge.
 
-            **Estado:** Fase 1 — ventana de escritorio Compose instalable (sin agentes todavía).
-            Próximas fases: bridge Go + OpenCode, login con Token de GitHub, terminal/editor.
+            **Estado:** Fase 2 — bridge integrado + OpenCode operativo como backend (aún sin chat de escritorio).
+            Próximas fases: login con Token de GitHub para clonar/sincronizar repos, chat OpenCode, terminal/editor.
           prerelease: true
           files: output/*

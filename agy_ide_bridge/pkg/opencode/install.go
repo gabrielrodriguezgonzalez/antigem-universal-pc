@@ -73,6 +73,8 @@ func installTarget() (string, error) {
 	case "linux", "android":
 	case "darwin":
 		return "darwin-" + arch, nil
+	case "windows":
+		return "windows-" + arch, nil
 	default:
 		return "", fmt.Errorf("installing OpenCode from the app is not supported on %s", runtime.GOOS)
 	}
@@ -237,7 +239,11 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		return err
 	}
 	tr := tar.NewReader(gz)
-	dest := filepath.Join(m.installDir(), "opencode")
+	binName := "opencode"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	dest := filepath.Join(m.installDir(), binName)
 	tmp := dest + ".new"
 	found := false
 	for {
@@ -248,7 +254,7 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		if err != nil {
 			return err
 		}
-		if hdr.Name != "package/bin/opencode" {
+		if hdr.Name != "package/bin/"+binName {
 			continue
 		}
 		f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0755)
@@ -273,10 +279,22 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 	if !found {
 		return errors.New("the package has no opencode binary")
 	}
-	// a running server keeps its (old, now unlinked) binary until it restarts
+	// A running server keeps its (old) binary on unix until it restarts; Windows cannot replace a file in use,
+	// so stop it first and remove the old destination when os.Rename refuses to overwrite.
+	if runtime.GOOS == "windows" && m.Running() {
+		j.logf("Restarting the OpenCode server…")
+		m.Stop()
+	}
 	if err := os.Rename(tmp, dest); err != nil {
-		os.Remove(tmp)
-		return err
+		if runtime.GOOS == "windows" {
+			if rmErr := os.Remove(dest); rmErr == nil || os.IsNotExist(rmErr) {
+				err = os.Rename(tmp, dest)
+			}
+		}
+		if err != nil {
+			os.Remove(tmp)
+			return err
+		}
 	}
 	m.verMu.Lock()
 	m.version = ""
@@ -286,7 +304,7 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		return fmt.Errorf("installed %s, but it does not start on this device", dest)
 	}
 	j.logf("Installed OpenCode %s at %s", v, dest)
-	if m.Running() {
+	if runtime.GOOS != "windows" && m.Running() {
 		j.logf("Restarting the OpenCode server…")
 		m.Stop()
 	}

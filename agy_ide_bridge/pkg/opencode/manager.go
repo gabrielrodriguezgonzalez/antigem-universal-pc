@@ -85,6 +85,10 @@ func (m *Manager) configPath() string { return filepath.Join(m.dataDir(), "openc
 // ResolveBinary finds the opencode executable: the flag, $OPENCODE_BIN, PATH, then the installer's usual folders
 // (the official install script puts it in ~/.opencode/bin, which is often not on the bridge's PATH).
 func (m *Manager) ResolveBinary() (string, error) {
+	binName := "opencode"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
 	candidates := []string{}
 	if m.BinPath != "" {
 		candidates = append(candidates, m.BinPath)
@@ -92,23 +96,34 @@ func (m *Manager) ResolveBinary() (string, error) {
 	if env := os.Getenv("OPENCODE_BIN"); env != "" {
 		candidates = append(candidates, env)
 	}
-	if p, err := exec.LookPath("opencode"); err == nil {
+	if p, err := exec.LookPath(binName); err == nil {
 		candidates = append(candidates, p)
 	}
+	if runtime.GOOS == "windows" {
+		// An editor installed per-user may not have npm's prefix on PATH.
+		if p, err := exec.LookPath("opencode"); err == nil {
+			candidates = append(candidates, p)
+		}
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			candidates = append(candidates,
+				filepath.Join(local, "AntiGem", "tools", "opencode", binName),
+			)
+		}
+	}
 	candidates = append(candidates,
-		filepath.Join(m.HomeDir, ".opencode", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".local", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".bun", "bin", "opencode"),
-		filepath.Join(m.HomeDir, ".npm-global", "bin", "opencode"),
-		"/usr/local/bin/opencode",
-		"/usr/bin/opencode",
+		filepath.Join(m.HomeDir, ".opencode", "bin", binName),
+		filepath.Join(m.HomeDir, ".local", "bin", binName),
+		filepath.Join(m.HomeDir, ".bun", "bin", binName),
+		filepath.Join(m.HomeDir, ".npm-global", "bin", binName),
+		"/usr/local/bin/"+binName,
+		"/usr/bin/"+binName,
 	)
 	if runtime.GOOS == "darwin" {
 		// Homebrew on Apple silicon; an editor started from the Dock often has it missing from PATH
-		candidates = append(candidates, "/opt/homebrew/bin/opencode")
+		candidates = append(candidates, "/opt/homebrew/bin/"+binName)
 	}
 	for _, c := range candidates {
-		if !strings.Contains(c, "/") {
+		if !strings.ContainsAny(c, "/\\") {
 			if p, err := exec.LookPath(c); err == nil {
 				return p, nil
 			}
@@ -117,6 +132,9 @@ func (m *Manager) ResolveBinary() (string, error) {
 		if fi, err := os.Stat(c); err == nil && !fi.IsDir() {
 			return c, nil
 		}
+	}
+	if runtime.GOOS == "windows" {
+		return "", fmt.Errorf("%w (install it from AntiGem > OpenCode > Install, or pass --opencode-bin)", errNotInstalled)
 	}
 	return "", fmt.Errorf("%w (install it with `curl -fsSL https://opencode.ai/v2/install | bash`, or pass --opencode-bin)", errNotInstalled)
 }
@@ -213,7 +231,7 @@ func (m *Manager) Version(bin string) string {
 	if m.verBin == bin && m.verModTime.Equal(fi.ModTime()) && m.version != "" {
 		return m.version
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd, err := m.command(ctx, bin, "--version")
 	if err != nil {

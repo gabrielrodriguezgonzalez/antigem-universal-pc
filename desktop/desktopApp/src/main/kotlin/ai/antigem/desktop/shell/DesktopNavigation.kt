@@ -453,6 +453,7 @@ internal class DesktopNavigationController(
         const val SETTINGS_LANGUAGE = "LANGUAGE"
         const val SETTINGS_CONNECTIONS = "CONNECTIONS"
         const val SETTINGS_CODEX = "CODEX"
+        const val SETTINGS_OPENCODE = "OPENCODE"
 
         val DEFAULT_ENABLED_MODES: Set<AppViewMode> = setOf(AppViewMode.CHAT)
         val DEFAULT_ENABLED_AGENTS: Set<AgentKind> = setOf(AgentKind.CODEX)
@@ -462,6 +463,7 @@ internal class DesktopNavigationController(
             SETTINGS_LANGUAGE,
             SETTINGS_CONNECTIONS,
             SETTINGS_CODEX,
+            SETTINGS_OPENCODE,
         )
     }
 }

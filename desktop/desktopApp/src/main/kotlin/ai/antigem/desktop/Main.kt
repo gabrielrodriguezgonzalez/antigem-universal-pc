@@ -66,6 +66,13 @@ fun main(args: Array<String>) {
         val appScope = rememberCoroutineScope { Dispatchers.Main.immediate }
         val controller = remember { WorkspaceController(appScope, roots, profiles, compatibleVersion()) }
         DisposableEffect(controller) { onDispose { controller.close() } }
+        val bridge = remember { LocalBridgeManager(roots, compatibleVersion()) }
+        DisposableEffect(bridge) { onDispose { bridge.close() } }
+        val bridgeState by bridge.state.collectAsState()
+        val openCode = remember(appScope, bridge) {
+            OpenCodeProvisioner(appScope, { bridge.serviceBase }, { bridge.controlToken() })
+        }
+        DisposableEffect(openCode) { onDispose { openCode.close() } }
 
         val nav = remember(controller, initial) {
             DesktopNavigationController(appScope, profiles.preferences, controller, initial)
@@ -79,6 +86,28 @@ fun main(args: Array<String>) {
             mutableStateOf(appearanceResult is Access.Problem && appearanceResult != Access.Problem.MISSING)
         }
         var closing by remember { mutableStateOf(false) }
+        var bridgeAttempt by remember { mutableStateOf(0) }
+
+        // Windows installer core: start the bundled Go bridge once, then attach the saved loopback profile
+        // (or create a fresh one) so the window is usable without manual configuration.
+        LaunchedEffect(bridge, controller, bridgeAttempt) {
+            if (DesktopOS.current() != DesktopOS.WINDOWS) return@LaunchedEffect
+            if (!bridge.ensureStarted()) return@LaunchedEffect
+            if (closing || controller.state.value.target != null) return@LaunchedEffect
+            val target = resolveAutoLocalTarget(profiles.preferences, latest)
+            if (target != null) controller.attach(target, bridge.attachToken())
+        }
+        LaunchedEffect(controller, openCode, bridge) {
+            controller.state.collectLatest { workspace ->
+                val target = workspace.target
+                if (workspace.attached && target is AttachTarget.Local &&
+                    target.bridge == bridge.port() && bridge.controlToken() != null
+                ) {
+                    openCode.ensureReady()
+                }
+            }
+        }
+
         val state = rememberWindowState(
             position = WindowPosition(initial.x.dp, initial.y.dp),
             width = initial.width.dp,
@@ -146,7 +175,9 @@ fun main(args: Array<String>) {
         fun quit() {
             if (!closing) {
                 latest = nav.applyToPlacement(latest)
+                openCode.close()
                 controller.close()
+                bridge.close()
                 captureBounds()
                 closing = true
             }
@@ -212,6 +243,12 @@ fun main(args: Array<String>) {
                             .copy(profile = profile.id, peer = profile.peer, endpoint = endpoint)
                     },
                     quit = ::quit,
+                    openCode = openCode,
+                    bridgeState = bridgeState,
+                    onRetryBridge = {
+                        openCode.resetAutomatic()
+                        bridgeAttempt++
+                    },
                 )
             }
         }

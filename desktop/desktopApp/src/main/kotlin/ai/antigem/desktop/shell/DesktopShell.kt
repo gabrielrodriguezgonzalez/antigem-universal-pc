@@ -2,11 +2,12 @@
 // (AgentAppShell.kt, TopBarBackdrop.kt, ConversationPaneChrome.kt; GPL-3.0).
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.LocalBridgeState
+import ai.antigem.desktop.OpenCodeProvisioner
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.render.DesktopConversationExporter
 import ai.antigem.desktop.session.DesktopCodexRegistration
 import ai.antigem.desktop.transport.HubState
-import ai.antigem.desktop.transport.Project
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.Conversation
 import ai.antigem.i18n.L
@@ -89,6 +90,9 @@ internal fun DesktopShell(
     onAppearanceChange: (DesktopAppearancePrefs) -> Unit = {},
     selected: (ProfileRef, EndpointId) -> Unit,
     quit: () -> Unit,
+    openCode: OpenCodeProvisioner? = null,
+    bridgeState: LocalBridgeState? = null,
+    onRetryBridge: (() -> Unit)? = null,
 ) {
     val workspaceState by controller.state.collectAsState()
     val codexSnapshot by controller.codex.state.collectAsState()
@@ -107,19 +111,6 @@ internal fun DesktopShell(
         ?: restored.profile?.let { ProfileRef(it, restored.peer) }
     LaunchedEffect(activeProfileRef) {
         nav.bindProfile(activeProfileRef)
-    }
-
-    // Automatically open the desktop Codex session once a local bridge attaches.
-    LaunchedEffect(workspaceState.attached, workspaceState.peer, DesktopCodexRegistration.enabled) {
-        if (workspaceState.attached && workspaceState.peer == null &&
-            DesktopCodexRegistration.enabled && !controller.codex.state.value.open
-        ) {
-            val savedPath = nav.activeWorkspacePath
-            val initialProject = savedPath?.takeIf { it.isNotBlank() }?.let {
-                Project(name = it.substringAfterLast('/').ifBlank { it }, path = it)
-            }
-            controller.openCodex(initialProject)
-        }
     }
 
     // Keep navigation's active workspace key and queued deep links synced with the live Codex session.
@@ -172,8 +163,10 @@ internal fun DesktopShell(
     val latestAppearance = rememberUpdatedState(appearance)
     val latestOnAppearanceChange = rememberUpdatedState(onAppearanceChange)
     val latestSelected = rememberUpdatedState(selected)
+    val latestBridgeState = rememberUpdatedState(bridgeState)
+    val latestRetryBridge = rememberUpdatedState(onRetryBridge)
 
-    val primaryContent = remember(nav, controller, preferences, parent) {
+    val primaryContent = remember(nav, controller, preferences, parent, openCode) {
         movableContentOf {
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
@@ -181,6 +174,8 @@ internal fun DesktopShell(
             val currentAppearance = latestAppearance.value
             val currentOnAppearanceChange = latestOnAppearanceChange.value
             val currentSelected = latestSelected.value
+            val currentBridgeState = latestBridgeState.value
+            val currentRetryBridge = latestRetryBridge.value
             if (nav.isSettingsOpen) {
                 DesktopSettingsPane(
                     section = nav.activeSettingsSection ?: DesktopNavigationController.SETTINGS_MAIN,
@@ -198,6 +193,9 @@ internal fun DesktopShell(
                     onNavigateSection = { next -> nav.openSettings(next, fromDrawer = nav.top.fromDrawer) },
                     onBack = { id -> nav.back(id) },
                     onDone = { id -> nav.closeSettings(id) },
+                    openCode = openCode,
+                    bridgeState = currentBridgeState,
+                    onRetryBridge = currentRetryBridge,
                 )
             } else if (ws.attached && ws.peer == null && cs.open) {
                 CodexChatPane(
@@ -209,11 +207,20 @@ internal fun DesktopShell(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Box(
+                Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                    contentAlignment = Alignment.TopCenter,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                    Column(
+                        Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        OpenCodeCard(
+                            openCode = openCode,
+                            bridgeState = currentBridgeState,
+                            onRetryBridge = currentRetryBridge,
+                        )
                         ConnectionsWorkbench(
                             parent = parent,
                             controller = controller,
