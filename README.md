@@ -1,3 +1,8 @@
+> **AntiGem Universal PC (Windows):** este repositorio es el punto de partida de la versión
+> de escritorio para Windows con OpenCode y login por Token de GitHub. Ver
+> [README-PC.md](README-PC.md) para el estado por fases y cómo generar el instalador `.exe`
+> con GitHub Actions. La app Android original se mantiene intacta.
+
 <div align="center">
 
 <img src="docs/readme/icon.svg" alt="AntiGem app icon" width="112">

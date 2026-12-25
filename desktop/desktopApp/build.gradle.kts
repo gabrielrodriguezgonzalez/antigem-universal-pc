@@ -172,12 +172,29 @@ compose.desktop {
     application {
         mainClass = "ai.antigem.desktop.MainKt"
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            // TargetFormat.Exe is the Windows installer artifact built by GitHub Actions (windows-latest).
+            // Other formats stay listed so local macOS/Linux desktop development keeps working.
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "AntiGem"
-            // Development packaging only. Desktop releases will have their own version policy.
             packageVersion = "1.0.0"
+            description = "AntiGem Universal PC"
+            vendor = "AntiGem"
+            licenseFile.set(rootProject.file("../LICENSE"))
+            // Windows-only resources (icon, and in phase 2 the integrated agy_ide_bridge.exe).
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            // Avoid jlink ClassNotFoundException until suggestModules tightens the module list in phase 6.
+            includeAllModules = true
             macOS {
                 bundleID = "ai.antigem.desktop"
+            }
+            windows {
+                iconFile.set(project.file("resources/windows/antigem.ico"))
+                dirChooser = true
+                perUserInstall = true
+                menuGroup = "AntiGem"
+                // Stable across releases so the installer upgrades an existing installation in place.
+                upgradeUuid = "da72d0a0-bee6-4012-946e-c6dac5e0b869"
+                exePackageVersion = "1.0.0"
             }
         }
     }
