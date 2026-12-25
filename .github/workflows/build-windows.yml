@@ -71,9 +71,13 @@ jobs:
         shell: pwsh
         run: |
           .\gradlew.bat -p desktop :desktopApp:packageExe --no-daemon --stacktrace
-          $exe = Get-ChildItem -Path 'desktop\desktopApp\build\compose\binaries' -Recurse -Filter '*.exe' |
-            Where-Object { $_.Name -like '*AntiGem*' } | Select-Object -First 1
-          if (-not $exe) { throw 'No AntiGem .exe installer was produced' }
+          # jpackage writes the real WiX-wrapped installer in binaries/main/exe.
+          # binaries/main/app/AntiGem.exe is only the portable app launcher (must not be uploaded).
+          $exe = Get-ChildItem -Path 'desktop\desktopApp\build\compose\binaries\main\exe' -Filter '*.exe' |
+            Where-Object { $_.Name -like 'AntiGem-*' } | Select-Object -First 1
+          if (-not $exe) { throw 'No AntiGem .exe installer was produced in binaries/main/exe' }
+          if ($exe.Length -lt 10MB) { throw "Installer looks incomplete ($($exe.Length) bytes): $($exe.FullName)" }
+          Write-Host "Installer: $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
           New-Item -ItemType Directory -Force 'output' | Out-Null
           Copy-Item $exe.FullName "output\AntiGem-Universal-PC-$env:PC_VERSION-x64.exe"
           Get-FileHash "output\AntiGem-Universal-PC-$env:PC_VERSION-x64.exe" -Algorithm SHA256 |
