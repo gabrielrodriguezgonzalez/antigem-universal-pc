@@ -15,10 +15,9 @@ import ai.antigem.desktop.render.DesktopSafeUriHandler
 import ai.antigem.desktop.render.LocalDesktopBlockedLinkObserver
 import ai.antigem.desktop.render.LocalDesktopExternalUrlOpener
 import ai.antigem.desktop.render.LocalDesktopMediaContext
-import ai.antigem.desktop.session.DesktopOpenCodeController
-import ai.antigem.desktop.session.DesktopOpenCodeSnapshot
-import ai.antigem.desktop.theme.ChatTextScaleScope
 import ai.antigem.desktop.transport.Project
+import ai.antigem.ui.foundation.ChatTextScaleScope
+import ai.antigem.desktop.session.*
 import ai.antigem.domain.model.*
 import ai.antigem.i18n.L
 import ai.antigem.i18n.L.desktopCodex as C
@@ -28,9 +27,7 @@ import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalChatScheme
 import ai.antigem.theme.LocalChatType
-import ai.antigem.ui.chat.insertComposerText
-import ai.antigem.ui.chat.promptPreviewText
-import ai.antigem.ui.chat.replyQuote
+import ai.antigem.ui.chat.*
 import ai.antigem.ui.components.ChatActionIcons
 import ai.antigem.ui.components.FileLinkHandler
 import ai.antigem.ui.components.LocalChatWorkspace
@@ -41,6 +38,9 @@ import ai.antigem.ui.components.formatCost
 import ai.antigem.ui.components.messagePanel
 import ai.antigem.ui.components.shortPath
 import ai.antigem.ui.foundation.LocalUiSelectionHost
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -510,14 +510,14 @@ private fun OpenCodeControlsBar(
                     )
                 }
             }
-        }
-        if (variants.isNotEmpty() && !canTurnOff && !thinkingOff) {
-            val modelName = model?.displayName ?: L.opencode.chatUi.thisModel
-            Text(
-                L.opencode.chatUi.valueAlwaysThinksItCantBe(modelName),
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-            )
+            if (variants.isNotEmpty() && !canTurnOff && !thinkingOff) {
+                val modelName = model?.displayName ?: L.opencode.chatUi.thisModel
+                Text(
+                    L.opencode.chatUi.valueAlwaysThinksItCantBe(modelName),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
         snapshot.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.labelSmall) }
     }
