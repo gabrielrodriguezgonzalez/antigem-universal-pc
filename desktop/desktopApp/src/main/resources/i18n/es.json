@@ -13877,7 +13877,7 @@
     "desktopNav.done": "Listo",
     "github.desktop.description": "Inicia sesión con un token de acceso personal para clonar y sincronizar repositorios y configurar git y la CLI de GitHub. El token se guarda en el Administrador de credenciales de Windows, nunca en texto plano.",
     "github.desktop.credentialManager": "Administrador de credenciales de Windows",
-    "github.desktop.signingIn": "Iniciando sesión y configurando git y la CLI de GitHub… La primera vez puede descargar herramientas portátiles.",
+    "github.desktop.signingIn": "Iniciando sesión en GitHub…",
     "github.desktop.portableTools": "Git y gh portátiles se instalan en %LOCALAPPDATA%\\AntiGem\\tools al iniciar sesión por primera vez.",
     "github.desktop.projectsFolder": "Carpeta de proyectos",
     "github.desktop.gitIdentity": "Identidad de git",
@@ -13911,7 +13911,14 @@
     "github.desktop.unknownError": "Algo salió mal.",
     "github.desktop.publicRepos": "Repositorios públicos",
     "github.desktop.privateRepos": "Repositorios privados",
-    "github.desktop.tokenMissing": "Sin token guardado"
+    "github.desktop.tokenMissing": "Sin token guardado",
+    "github.desktop.toolsInstalling": "Instalando Git y GitHub CLI portátiles en segundo plano. Puedes seguir usando AntiGem mientras termina.",
+    "github.desktop.preparingTools": "Preparando herramientas portátiles…",
+    "github.desktop.downloading": "Descargando {tool}… {percent}% ({done} de {total})",
+    "github.desktop.extracting": "Extrayendo {tool}… {percent}%",
+    "github.desktop.configuringTools": "Configurando git y la CLI de GitHub…",
+    "github.desktop.toolsInstallFailed": "No se pudieron instalar las herramientas portátiles.",
+    "github.desktop.retryTools": "Reintentar herramientas"
   },
   "sources": {
     "common.ok": "9dc",

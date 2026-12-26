@@ -24,6 +24,13 @@ type Manager struct {
 	projectsBase string
 	loginMu      sync.Mutex
 	gitMu        sync.Mutex
+
+	installMu       sync.Mutex
+	installingTools bool
+	installProgress Progress
+	installError    string
+	installCancel   context.CancelFunc
+	installGen      int
 }
 
 func NewManager(projectsBase string) *Manager {
@@ -55,10 +62,13 @@ type statusResponse struct {
 	Git         toolStatus  `json:"git"`
 	Gh          toolStatus  `json:"gh"`
 	Identity    gitIdentity `json:"identity"`
-	ProjectsDir string      `json:"projectsDir"`
-	Platform    string      `json:"platform"`
-	Error       string      `json:"error,omitempty"`
-	Code        string      `json:"code,omitempty"`
+	ProjectsDir     string      `json:"projectsDir"`
+	Platform        string      `json:"platform"`
+	InstallingTools bool        `json:"installingTools"`
+	Progress        *Progress   `json:"progress,omitempty"`
+	ToolsError      string      `json:"toolsError,omitempty"`
+	Error           string      `json:"error,omitempty"`
+	Code            string      `json:"code,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -114,6 +124,12 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.handleSync(w, r)
+	case "install":
+		if r.Method != http.MethodPost {
+			respondError(w, "method", "Use POST for /api/github/install")
+			return
+		}
+		m.handleInstall(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "Unknown GitHub endpoint"})
 	}
@@ -122,14 +138,141 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	writeJSON(w, http.StatusOK, m.buildStatus(ctx))
+	status := m.buildStatus(ctx)
+	// A stored account whose portable tools are missing (for example after closing the app mid-install) resumes
+	// the download automatically until it is done or fails.
+	if !status.InstallingTools && status.ToolsError == "" && status.TokenStored && status.SignedIn &&
+		status.Account != nil && (!status.Git.Installed || !status.Gh.Installed || !status.Identity.Helper) {
+		if token, err := readGitHubToken(); err == nil && token != "" {
+			m.startToolsInstall(*status.Account)
+			status = m.buildStatus(ctx)
+		}
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (m *Manager) snapshotInstall() (bool, *Progress, string) {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	var p *Progress
+	if m.installProgress != (Progress{}) {
+		copied := m.installProgress
+		p = &copied
+	}
+	return m.installingTools, p, m.installError
+}
+
+func (m *Manager) setInstallProgress(gen int, p Progress) {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	if m.installGen != gen {
+		return
+	}
+	m.installProgress = p
+}
+
+func (m *Manager) isInstallingTools() bool {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	return m.installingTools
+}
+
+func (m *Manager) startToolsInstall(account Account) bool {
+	m.installMu.Lock()
+	if m.installingTools {
+		m.installMu.Unlock()
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
+	m.installGen++
+	gen := m.installGen
+	m.installCancel = cancel
+	m.installingTools = true
+	m.installError = ""
+	m.installProgress = Progress{Stage: "checking"}
+	m.installMu.Unlock()
+	go m.runToolsInstall(ctx, cancel, gen, account)
+	return true
+}
+
+func (m *Manager) runToolsInstall(ctx context.Context, cancel context.CancelFunc, gen int, account Account) {
+	defer func() {
+		cancel()
+		m.installMu.Lock()
+		if m.installGen == gen && m.installCancel != nil {
+			m.installCancel = nil
+		}
+		m.installMu.Unlock()
+	}()
+	progress := func(p Progress) { m.setInstallProgress(gen, p) }
+	token, tokenErr := readGitHubToken()
+	if tokenErr != nil || token == "" {
+		m.finishToolsInstall(gen, errors.New("No GitHub token is stored in Windows Credential Manager."))
+		return
+	}
+	gitExe, _, err := ensureTools(ctx, progress)
+	if err != nil {
+		m.finishToolsInstall(gen, fmt.Errorf("Could not install the portable tools: %w", err))
+		return
+	}
+	m.setInstallProgress(gen, Progress{Stage: "configuring"})
+	if err := configureGit(ctx, gitExe, account); err != nil {
+		m.finishToolsInstall(gen, err)
+		return
+	}
+	if token, err = readGitHubToken(); err != nil || token == "" {
+		m.finishToolsInstall(gen, errors.New("No GitHub token is stored in Windows Credential Manager."))
+		return
+	}
+	if err := configureGh(account.Login, token); err != nil {
+		m.finishToolsInstall(gen, err)
+		return
+	}
+	m.installMu.Lock()
+	if m.installGen == gen {
+		m.installingTools = false
+		m.installProgress = Progress{}
+		m.installError = ""
+	}
+	m.installMu.Unlock()
+}
+
+func (m *Manager) finishToolsInstall(gen int, err error) {
+	message := ""
+	if err != nil {
+		message = err.Error()
+	}
+	m.installMu.Lock()
+	if m.installGen == gen {
+		m.installingTools = false
+		m.installProgress = Progress{}
+		m.installError = message
+	}
+	m.installMu.Unlock()
+}
+
+func (m *Manager) stopToolsInstall() {
+	m.installMu.Lock()
+	if m.installCancel != nil {
+		m.installCancel()
+		m.installCancel = nil
+	}
+	m.installGen++
+	m.installingTools = false
+	m.installProgress = Progress{}
+	m.installError = ""
+	m.installMu.Unlock()
 }
 
 func (m *Manager) buildStatus(ctx context.Context) statusResponse {
+	installing, progress, toolsError := m.snapshotInstall()
 	response := statusResponse{
-		Success:     true,
-		ProjectsDir: m.projectsBase,
-		Platform:    runtime.GOOS,
+		Success:         true,
+		ProjectsDir:     m.projectsBase,
+		Platform:        runtime.GOOS,
+		InstallingTools: installing,
+		Progress:        progress,
+		ToolsError:      toolsError,
 	}
 	if token, err := readGitHubToken(); err == nil && token != "" {
 		response.TokenStored = true
@@ -168,7 +311,7 @@ func (m *Manager) buildStatus(ctx context.Context) statusResponse {
 func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 	m.loginMu.Lock()
 	defer m.loginMu.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Minute)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	token, err := readGitHubToken()
 	if err != nil || token == "" {
@@ -193,15 +336,6 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 		respondError(w, code, err.Error())
 		return
 	}
-	gitExe, _, err := ensureTools(ctx)
-	if err != nil {
-		respondError(w, "tools", err.Error())
-		return
-	}
-	if err := configureGit(ctx, gitExe, account); err != nil {
-		respondError(w, "git_config", err.Error())
-		return
-	}
 	if err := configureGh(account.Login, token); err != nil {
 		respondError(w, "gh_config", err.Error())
 		return
@@ -215,12 +349,64 @@ func (m *Manager) handleLogin(w http.ResponseWriter, r *http.Request) {
 		respondError(w, "cache", err.Error())
 		return
 	}
+	// Signing in finishes immediately; installing the portable tools (first time: portable Git and gh) happens
+	// in the background and is reported through /api/github/status so the UI can show live progress.
+	m.startToolsInstall(account)
+	writeJSON(w, http.StatusOK, m.buildStatus(ctx))
+}
+
+func (m *Manager) handleInstall(w http.ResponseWriter, r *http.Request) {
+	m.loginMu.Lock()
+	defer m.loginMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	token, err := readGitHubToken()
+	if err != nil || token == "" {
+		respondError(w, "no_token", "No GitHub token is stored in Windows Credential Manager.")
+		return
+	}
+	cached := loadCachedGitHub()
+	var account Account
+	if cached.Account != nil {
+		account = *cached.Account
+	} else {
+		var scopes string
+		account, scopes, err = fetchAccount(ctx, token)
+		if err != nil {
+			var apiErr *apiError
+			if errors.As(err, &apiErr) && apiErr.status == http.StatusUnauthorized {
+				_ = deleteGitHubToken()
+				respondError(w, "invalid_token", "GitHub rejected the token. It may be expired or revoked.")
+				return
+			}
+			code := "network"
+			if errors.As(err, &apiErr) {
+				code = apiErr.code
+				if code == "" {
+					code = "github_api_error"
+				}
+			}
+			respondError(w, code, err.Error())
+			return
+		}
+		_ = saveCachedGitHub(cachedGitHub{Account: &account, Scopes: scopes, UpdatedAt: time.Now().UTC().Format(time.RFC3339)})
+	}
+	m.installMu.Lock()
+	if m.installingTools {
+		m.installMu.Unlock()
+		writeJSON(w, http.StatusOK, m.buildStatus(ctx))
+		return
+	}
+	m.installError = ""
+	m.installMu.Unlock()
+	m.startToolsInstall(account)
 	writeJSON(w, http.StatusOK, m.buildStatus(ctx))
 }
 
 func (m *Manager) handleLogout(w http.ResponseWriter, r *http.Request) {
 	m.loginMu.Lock()
 	defer m.loginMu.Unlock()
+	m.stopToolsInstall()
 	cached := loadCachedGitHub()
 	_ = deleteGitHubToken()
 	if cached.Account != nil {
@@ -551,6 +737,10 @@ func (m *Manager) handleClone(w http.ResponseWriter, r *http.Request) {
 		respondError(w, "no_token", "Sign in to GitHub first.")
 		return
 	}
+	if m.isInstallingTools() {
+		respondError(w, "tools", "The portable tools are still being installed. Try again in a moment.")
+		return
+	}
 	gitExe := resolveGitExe()
 	if gitExe == "" {
 		respondError(w, "tools", "Git is not installed. Sign in again to install it.")
@@ -616,6 +806,10 @@ func (m *Manager) handleSync(w http.ResponseWriter, r *http.Request) {
 	token, err := readGitHubToken()
 	if err != nil || token == "" {
 		respondError(w, "no_token", "Sign in to GitHub first.")
+		return
+	}
+	if m.isInstallingTools() {
+		respondError(w, "tools", "The portable tools are still being installed. Try again in a moment.")
 		return
 	}
 	gitExe := resolveGitExe()

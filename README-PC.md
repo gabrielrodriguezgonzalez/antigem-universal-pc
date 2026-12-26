@@ -15,7 +15,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 1 | `TargetFormat.Exe`, icono `.ico`, workflow `build-windows.yml` en `windows-latest` | ✅ |
 | 1.1 | Selector de idioma al primer arranque y en Ajustes (Español/English), español integrado, acceso directo al escritorio, versión 1.0.1 | ✅ (compilado en Actions) |
 | 2 | Bridge Go integrado en el `.exe`, arranque y conexión automáticos, OpenCode descargado/instalado e iniciado vía bridge (`@opencode/cli-windows-x64`) | ✅ (compilado en Actions) |
-| 3 | Login PAT (Credential Manager) → `git`/`gh` portátiles → clonar/sincronizar repositorios | ✅ (compilado en Actions) |
+| 3 | Login PAT (Credential Manager) → `git`/`gh` portátiles → clonar/sincronizar repositorios | ✅ (1.0.4, compilado en Actions) |
 | 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ⏳ |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
@@ -66,10 +66,17 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
    `AntiGem/bridge/github-token` mediante un campo de contraseña nativo de Swing; nunca entra en el estado
    de Compose, no se envía en el cuerpo de ninguna petición y los logs de `/api/github/` se redactan.
 2. La app llama a `POST /api/github/login`; el bridge lee el PAT de Credential Manager, lo valida con
-   `GET https://api.github.com/user` y comprueba los scopes (`X-OAuth-Scopes`).
-3. La primera vez el bridge descarga y extrae con protección zip-slip:
-   - MinGit `2.56.1.2` (64 bits) → `%LOCALAPPDATA%\AntiGem\tools\git`
-   - GitHub CLI `gh 2.108.0` → `%LOCALAPPDATA%\AntiGem\tools\gh`
+   `GET https://api.github.com/user` y comprueba los scopes (`X-OAuth-Scopes`). El inicio de sesión termina
+   en cuanto se valida el token; las herramientas se instalan aparte.
+3. La primera vez el bridge descarga y extrae con protección zip-slip, en segundo plano:
+   - MinGit `2.56.1.2` (64 bits, ~57 MB comprimido) → `%LOCALAPPDATA%\AntiGem\tools\git`
+   - GitHub CLI `gh 2.108.0` (~13 MB) → `%LOCALAPPDATA%\AntiGem\tools\gh`
+
+   La app consulta `GET /api/github/status` cada ~0,8 s y muestra en vivo la fase, el porcentaje y los MB
+   descargados (`progress` en la respuesta). La descarga usa HTTP/1.1, guarda un archivo `.part`
+   reanudable (`Range`), corta conexiones sin datos durante 60 s y reintenta hasta 8 veces con espera
+   creciente; si la app se cierra a medias, al volver a iniciarla continúa desde lo descargado. Si falla,
+   **Ajustes → GitHub** muestra el error y el botón **Reintentar herramientas**.
 4. Configura `git` global solo donde falta: `user.name`/`user.email` a partir de la cuenta (o el correo
    noreply de GitHub) y el credential helper para `https://github.com`:
    `!"<ruta>\agy_ide_bridge.exe" git-credential`. El helper (`agy_ide_bridge.exe git-credential get`)
@@ -87,7 +94,9 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 7. **Cerrar sesión** borra el PAT de Credential Manager, la credencial de `gh`, `hosts.yml` de GitHub y la
    caché `%LOCALAPPDATA%\AntiGem\config\github.json`; los proyectos clonados permanecen.
 8. Endpoints nuevos del bridge: `GET /api/github/status`, `POST /api/github/login`,
-   `POST /api/github/logout`, `GET /api/github/repos`, `POST /api/github/clone`, `POST /api/github/sync`.
+   `POST /api/github/logout`, `POST /api/github/install`, `GET /api/github/repos`, `POST /api/github/clone`,
+   `POST /api/github/sync`. `/api/health` incluye `pc_abi` para que la app de escritorio reinicie un bridge
+   antiguo que hubiera quedado en ejecución tras actualizar.
    El archivo `github.json` solo guarda metadatos públicos de la cuenta (login, nombre, avatar, contadores,
    scopes), nunca el token.
 
@@ -97,7 +106,7 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.3; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.4; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma

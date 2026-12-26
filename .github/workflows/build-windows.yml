@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.3'
+      PC_VERSION: '1.0.4'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,10 +128,12 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.3:** inicio de sesión en GitHub con Token de Acceso Personal (PAT) guardado en el
-            Administrador de credenciales de Windows, nunca en texto plano. El bridge instala Git para Windows
-            (MinGit) y la GitHub CLI (`gh`) portátiles en `%LOCALAPPDATA%\AntiGem\tools`, configura `git` y `gh`
-            y permite clonar y sincronizar repositorios en `%USERPROFILE%\AntiGem Projects`. Nueva tarjeta de
+            **Novedades 1.0.4:** inicio de sesión en GitHub con Token de Acceso Personal (PAT) guardado en el
+            Administrador de credenciales de Windows, nunca en texto plano. El inicio de sesión ya no espera a las
+            descargas: Git para Windows (MinGit) y la GitHub CLI (`gh`) portátiles se instalan en segundo plano en
+            `%LOCALAPPDATA%\AntiGem\tools` con progreso en vivo (descarga, porcentaje, extracción), descargas
+            reanudables con reintentos y HTTP/1.1, y botón para reintentar si fallan. Después configura `git` y
+            `gh` y permite clonar y sincronizar repositorios en `%USERPROFILE%\AntiGem Projects`. Nueva tarjeta de
             GitHub en la pantalla principal y sección **Ajustes → GitHub** con cuenta, herramientas, identidad de
             git y lista de repositorios (clonar, sincronizar, abrir carpeta o como proyecto).
 

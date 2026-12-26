@@ -7,9 +7,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,6 +64,15 @@ internal data class GitHubIdentity(
     val helper: Boolean = false,
 )
 
+internal data class GitHubProgress(
+    val stage: String = "",
+    val tool: String? = null,
+    val downloaded: Long = 0L,
+    val total: Long = 0L,
+    val percent: Int = 0,
+    val attempt: Int = 0,
+)
+
 internal data class GitHubState(
     val loading: Boolean = true,
     val signedIn: Boolean = false,
@@ -74,6 +85,9 @@ internal data class GitHubState(
     val projectsDir: String? = null,
     val signingIn: Boolean = false,
     val signingOut: Boolean = false,
+    val installingTools: Boolean = false,
+    val toolsProgress: GitHubProgress? = null,
+    val toolsError: String? = null,
     val repos: List<GitHubRepo> = emptyList(),
     val reposLoading: Boolean = false,
     val reposLoaded: Boolean = false,
@@ -110,6 +124,8 @@ internal class GitHubProvisioner(
     private var reposJob: Job? = null
     private var cloneJob: Job? = null
     private var syncJob: Job? = null
+    private var pollJob: Job? = null
+    private var toolsJob: Job? = null
 
     /** Loads the status without network access. If a stored token has no cached account, validates it once. */
     fun refresh() {
@@ -147,6 +163,8 @@ internal class GitHubProvisioner(
         mutable.value = current
         if (current.tokenStored && !current.signedIn && signInJob?.isActive != true) {
             validateStoredToken(base, secret)
+        } else if (current.installingTools) {
+            startPolling()
         }
     }
 
@@ -193,8 +211,10 @@ internal class GitHubProvisioner(
             }
             return
         }
-        mutable.value = applyStatus(mutable.value, response).copy(signingIn = false, error = null, errorCode = null)
-        loadRepos(force = true)
+        val updated = applyStatus(mutable.value, response).copy(signingIn = false, error = null, errorCode = null)
+        mutable.value = updated
+        if (updated.installingTools) startPolling()
+        if (updated.signedIn) loadRepos(force = true)
     }
 
     /** Stores [tokenBytes] in the OS credential store and validates it through the local bridge. */
@@ -263,7 +283,7 @@ internal class GitHubProvisioner(
                     }
                     return@launch
                 }
-                mutable.value = applyStatus(mutable.value, response).copy(
+                val updated = applyStatus(mutable.value, response).copy(
                     signingIn = false,
                     error = null,
                     errorCode = null,
@@ -271,7 +291,9 @@ internal class GitHubProvisioner(
                     reposLoaded = false,
                     reposError = null,
                 )
-                loadRepos(force = true)
+                mutable.value = updated
+                if (updated.installingTools) startPolling()
+                if (updated.signedIn) loadRepos(force = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -315,6 +337,9 @@ internal class GitHubProvisioner(
                     signedIn = false,
                     account = null,
                     scopes = "",
+                    installingTools = false,
+                    toolsProgress = null,
+                    toolsError = null,
                     repos = emptyList(),
                     reposLoaded = false,
                     reposLoading = false,
@@ -509,6 +534,68 @@ internal class GitHubProvisioner(
         }
     }
 
+    /** Retries installing the portable tools (portable Git, gh) after a failure. */
+    fun retryTools() {
+        if (toolsJob?.isActive == true || signInJob?.isActive == true) return
+        toolsJob = scope.launch(Dispatchers.IO) {
+            val base = baseUrl()
+            val secret = token()
+            if (secret == null || base.isBlank()) {
+                mutable.value = mutable.value.copy(errorCode = "bridge", error = L.github.desktop.bridgeNotReady)
+                return@launch
+            }
+            mutable.value = mutable.value.copy(toolsError = null, error = null, errorCode = null, notice = null)
+            val response = try {
+                bridgeMutex.withLock { bridgeRequest("POST", "$base/api/github/install", secret, 60_000) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (response == null) {
+                mutable.value = mutable.value.copy(errorCode = "bridge", error = L.github.desktop.bridgeNotReady)
+                return@launch
+            }
+            if (!response.optBoolean("success")) {
+                val code = response.optString("code").takeIf { it.isNotBlank() && it != "null" }
+                mutable.value = mutable.value.copy(errorCode = code, error = errorMessage(code, response.optString("error")))
+                return@launch
+            }
+            val updated = applyStatus(mutable.value, response)
+            mutable.value = updated
+            if (updated.installingTools) startPolling()
+        }
+    }
+
+    private fun startPolling() {
+        if (pollJob?.isActive == true) return
+        val base = baseUrl()
+        val secret = token()
+        if (secret == null || base.isBlank()) return
+        pollJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val current = mutable.value
+                if (!current.signingIn && !current.installingTools) break
+                delay(800)
+                if (!isActive) break
+                val response = try {
+                    bridgeMutex.withLock { bridgeRequest("GET", "$base/api/github/status", secret, 30_000) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (response == null) continue
+                val updated = applyStatus(mutable.value, response).copy(loading = false)
+                mutable.value = updated
+                if (!updated.signingIn && !updated.installingTools) {
+                    if (updated.signedIn && !updated.reposLoaded && !updated.reposLoading) loadRepos()
+                    break
+                }
+            }
+        }
+    }
+
     fun clearMessage() {
         mutable.value = mutable.value.copy(error = null, errorCode = null, notice = null)
     }
@@ -520,6 +607,8 @@ internal class GitHubProvisioner(
         reposJob?.cancel()
         cloneJob?.cancel()
         syncJob?.cancel()
+        pollJob?.cancel()
+        toolsJob?.cancel()
     }
 
     private fun errorMessage(code: String?, fallback: String?): String = when (code) {
@@ -545,6 +634,22 @@ internal class GitHubProvisioner(
                 helper = identity?.optBoolean("helper") == true,
             ),
             projectsDir = json.stringOrNull("projectsDir"),
+            installingTools = json.optBoolean("installingTools"),
+            toolsProgress = parseProgress(json.optJSONObject("progress")),
+            toolsError = json.stringOrNull("toolsError"),
+        )
+    }
+
+    private fun parseProgress(obj: JSONObject?): GitHubProgress? {
+        if (obj == null) return null
+        val stage = obj.stringOrNull("stage") ?: return null
+        return GitHubProgress(
+            stage = stage,
+            tool = obj.stringOrNull("tool"),
+            downloaded = obj.optLong("downloaded"),
+            total = obj.optLong("total"),
+            percent = obj.optInt("percent"),
+            attempt = obj.optInt("attempt"),
         )
     }
 

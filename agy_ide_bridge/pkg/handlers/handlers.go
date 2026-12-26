@@ -90,6 +90,9 @@ func (h *Handler) HealthHandler(w http.ResponseWriter, r *http.Request) {
 		"status":    "ok",
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 		"version":   buildinfo.Version(),
+		// Incremented when the Windows desktop app needs a newer bridge with new endpoints/behaviour; the
+		// desktop LocalBridgeManager replaces an older running bridge (e.g. left over after an upgrade).
+		"pc_abi": "2",
 	})
 }
 

@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.desktop.GitHubAccount
+import ai.antigem.desktop.GitHubProgress
 import ai.antigem.desktop.GitHubProvisioner
 import ai.antigem.desktop.GitHubRepo
 import ai.antigem.desktop.GitHubState
@@ -107,7 +108,7 @@ internal fun GitHubCard(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            if (state.signingIn) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.signingIn || state.installingTools) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (github == null) {
                 Text(
                     L.github.desktop.desktopOnly,
@@ -125,6 +126,20 @@ internal fun GitHubCard(
                                 "${account.name ?: account.login} · @${account.login}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurface,
+                            )
+                        }
+                        if (state.installingTools) {
+                            Text(
+                                progressDescription(state.toolsProgress) ?: L.github.desktop.toolsInstalling,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        if (!state.toolsError.isNullOrBlank()) {
+                            Text(
+                                L.github.desktop.toolsInstallFailed,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.error,
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,6 +302,9 @@ internal fun GitHubSettingsContent(
                         Text(L.github.desktop.signingIn, color = colors.onSurface)
                     }
                     LinearProgressIndicator(Modifier.fillMaxWidth())
+                    progressDescription(state.toolsProgress)?.let { detail ->
+                        Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     Text(
                         L.github.desktop.portableTools,
                         style = MaterialTheme.typography.bodySmall,
@@ -299,7 +317,11 @@ internal fun GitHubSettingsContent(
         }
 
         if (!state.loading) {
-            GitHubToolsCard(state)
+            GitHubToolsCard(
+                state = state,
+                onRetry = { github.retryTools() },
+                retryEnabled = !state.signingIn && !state.signingOut,
+            )
         }
 
         if (state.signedIn && state.account != null) {
@@ -452,7 +474,11 @@ private fun GitHubAccountCard(
 }
 
 @Composable
-private fun GitHubToolsCard(state: GitHubState) {
+private fun GitHubToolsCard(
+    state: GitHubState,
+    onRetry: () -> Unit,
+    retryEnabled: Boolean,
+) {
     val colors = MaterialTheme.colorScheme
     GitHubCardSurface {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -462,21 +488,36 @@ private fun GitHubToolsCard(state: GitHubState) {
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
             )
+            if (state.installingTools) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    progressDescription(state.toolsProgress) ?: L.github.desktop.toolsInstalling,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    L.github.desktop.toolsInstalling,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             InfoRow(
                 L.settings.gitHub.git,
                 when {
-                    !state.git.installed -> L.desktopAttach.unavailable
-                    else -> state.git.version?.takeIf { it.isNotBlank() } ?: L.common.installed
+                    state.git.installed -> state.git.version?.takeIf { it.isNotBlank() } ?: L.common.installed
+                    state.installingTools -> toolProgressLabel(state, "git") ?: L.desktopAttach.unavailable
+                    else -> L.desktopAttach.unavailable
                 },
-                if (state.git.installed) colors.onSurface else colors.error,
+                if (state.git.installed) colors.onSurface else if (state.installingTools) colors.onSurfaceVariant else colors.error,
             )
             InfoRow(
                 L.settings.gitHub.githubCli,
                 when {
-                    !state.gh.installed -> L.desktopAttach.unavailable
-                    else -> state.gh.version?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: L.common.installed
+                    state.gh.installed -> state.gh.version?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: L.common.installed
+                    state.installingTools -> toolProgressLabel(state, "gh") ?: L.desktopAttach.unavailable
+                    else -> L.desktopAttach.unavailable
                 },
-                if (state.gh.installed) colors.onSurface else colors.error,
+                if (state.gh.installed) colors.onSurface else if (state.installingTools) colors.onSurfaceVariant else colors.error,
             )
             HorizontalDivider(color = colors.outlineVariant)
             val identity = if (state.identity.name.isNotBlank() || state.identity.email.isNotBlank()) {
@@ -495,9 +536,57 @@ private fun GitHubToolsCard(state: GitHubState) {
                 state.projectsDir?.takeIf { it.isNotBlank() } ?: L.desktopAttach.unavailable,
                 mono = true,
             )
+            if (!state.toolsError.isNullOrBlank()) {
+                Text(
+                    L.github.desktop.toolsInstallFailed,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.error,
+                )
+                Text(
+                    state.toolsError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Button(onClick = onRetry, enabled = retryEnabled) {
+                    Text(L.github.desktop.retryTools)
+                }
+            }
         }
     }
 }
+
+private fun toolProgressLabel(state: GitHubState, tool: String): String? {
+    if (!state.installingTools) return null
+    val progress = state.toolsProgress ?: return null
+    if (progress.tool != tool) return null
+    return progressDescription(progress)
+}
+
+private fun progressDescription(progress: GitHubProgress?): String? {
+    val p = progress ?: return null
+    val tool = when (p.tool) {
+        "git" -> "Git"
+        "gh" -> "GitHub CLI"
+        else -> p.tool ?: ""
+    }
+    val percent = p.percent.coerceIn(0, 100)
+    return when (p.stage) {
+        "checking" -> L.github.desktop.preparingTools
+        "downloading" -> L.github.desktop.downloading(
+            tool,
+            percent,
+            formatMegabytes(p.downloaded),
+            if (p.total > 0L) formatMegabytes(p.total) else "?",
+        )
+        "extracting" -> L.github.desktop.extracting(tool, percent)
+        "configuring" -> L.github.desktop.configuringTools
+        else -> null
+    }
+}
+
+private fun formatMegabytes(bytes: Long): String =
+    String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 
 @Composable
 private fun GitHubRepositoriesCard(
@@ -536,7 +625,7 @@ private fun GitHubRepositoriesCard(
                 )
                 OutlinedButton(
                     onClick = { github.loadRepos(force = true) },
-                    enabled = !state.reposLoading && state.cloning == null && state.syncing == null,
+                    enabled = !state.reposLoading && state.cloning == null && state.syncing == null && !state.installingTools,
                 ) {
                     Text(L.settings.gitHub.reloadRepositories)
                 }
@@ -568,7 +657,7 @@ private fun GitHubRepositoriesCard(
                 )
             } else {
                 if (state.reposLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val busy = state.cloning != null || state.syncing != null || state.signingOut
+                val busy = state.cloning != null || state.syncing != null || state.signingOut || state.installingTools
                 filtered.take(visibleCount).forEachIndexed { index, repo ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
                     GitHubRepoRow(

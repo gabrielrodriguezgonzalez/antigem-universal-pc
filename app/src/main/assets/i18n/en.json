@@ -13431,7 +13431,7 @@
     "desktopNav.done": "Done",
     "github.desktop.description": "Sign in with a personal access token to clone and sync repositories and configure git and the GitHub CLI. The token is kept in Windows Credential Manager, never in plain text.",
     "github.desktop.credentialManager": "Windows Credential Manager",
-    "github.desktop.signingIn": "Signing in and setting up git and the GitHub CLI… The first time may download portable tools.",
+    "github.desktop.signingIn": "Signing in with GitHub…",
     "github.desktop.portableTools": "Portable Git and gh are installed in %LOCALAPPDATA%\\AntiGem\\tools on first sign-in.",
     "github.desktop.projectsFolder": "Projects folder",
     "github.desktop.gitIdentity": "Git identity",
@@ -13465,7 +13465,14 @@
     "github.desktop.unknownError": "Something went wrong.",
     "github.desktop.publicRepos": "Public repositories",
     "github.desktop.privateRepos": "Private repositories",
-    "github.desktop.tokenMissing": "No token stored"
+    "github.desktop.tokenMissing": "No token stored",
+    "github.desktop.toolsInstalling": "Installing portable Git and GitHub CLI in the background. You can keep using AntiGem while it finishes.",
+    "github.desktop.preparingTools": "Preparing portable tools…",
+    "github.desktop.downloading": "Downloading {tool}… {percent}% ({done} of {total})",
+    "github.desktop.extracting": "Extracting {tool}… {percent}%",
+    "github.desktop.configuringTools": "Configuring git and the GitHub CLI…",
+    "github.desktop.toolsInstallFailed": "The portable tools could not be installed.",
+    "github.desktop.retryTools": "Retry tools"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

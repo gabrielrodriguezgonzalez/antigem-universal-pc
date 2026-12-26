@@ -80,7 +80,7 @@ internal class LocalBridgeManager(
                 mutable.value = LocalBridgeState.Failed(LocalBridgeState.Reason.UNSUPPORTED)
                 return@withLock false
             }
-            if (mutable.value is LocalBridgeState.Running && healthInfo()?.optString("version") == expectedVersion) {
+            if (mutable.value is LocalBridgeState.Running && compatibleBridge(healthInfo())) {
                 return@withLock true
             }
             mutable.value = LocalBridgeState.Starting
@@ -95,7 +95,7 @@ internal class LocalBridgeManager(
 
             val existing = healthInfo()
             if (existing != null) {
-                if (existing.optString("version") == expectedVersion) {
+                if (compatibleBridge(existing)) {
                     mutable.value = LocalBridgeState.Running(external = true)
                     return@withLock true
                 }
@@ -135,7 +135,7 @@ internal class LocalBridgeManager(
                         return@withLock false
                     }
                     val info = healthInfo()
-                    if (info != null && info.optString("version") == expectedVersion) {
+                    if (compatibleBridge(info)) {
                         mutable.value = LocalBridgeState.Running(external = false)
                         return@withLock true
                     }
@@ -191,6 +191,11 @@ internal class LocalBridgeManager(
     } catch (_: Exception) {
         null
     }
+
+    private fun compatibleBridge(info: JSONObject?): Boolean =
+        info != null &&
+            info.optString("version") == expectedVersion &&
+            info.optString("pc_abi") == EXPECTED_PC_BRIDGE_ABI
 
     private fun shutdown(secret: String) {
         try {
@@ -276,6 +281,8 @@ internal class LocalBridgeManager(
 
     private companion object {
         const val TOKEN_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
+        // Must match the pc_abi value returned by the Go bridge's /api/health (new GitHub endpoints/behaviour).
+        const val EXPECTED_PC_BRIDGE_ABI = "2"
         val ANSI = Regex("\u001B\\[[0-9;]*m")
     }
 }

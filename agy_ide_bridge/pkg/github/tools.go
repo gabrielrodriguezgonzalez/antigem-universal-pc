@@ -4,15 +4,19 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +34,29 @@ const (
 	maxZipEntry   = int64(512 << 20)
 	maxZipTotal   = int64(1 << 30)
 	userAgent     = "AntiGem-Universal-PC"
+
+	downloadAttempts = 8
+	downloadIdle     = 60 * time.Second
 )
+
+// Progress describes what the portable-tool installer is doing so the desktop app can show it live.
+type Progress struct {
+	Stage      string `json:"stage,omitempty"` // checking, downloading, extracting, configuring
+	Tool       string `json:"tool,omitempty"`  // git, gh
+	Downloaded int64  `json:"downloaded,omitempty"`
+	Total      int64  `json:"total,omitempty"`
+	Percent    int    `json:"percent,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+}
+
+// ProgressFunc receives installation progress updates. It must be safe to call from the download goroutine.
+type ProgressFunc func(Progress)
+
+func reportProgress(progress ProgressFunc, p Progress) {
+	if progress != nil {
+		progress(p)
+	}
+}
 
 func toolsDir() string {
 	root := config.AntiGemDataRoot()
@@ -105,7 +131,7 @@ func resolveGhExe() string {
 }
 
 // ensureTools installs MinGit and the GitHub CLI into %LOCALAPPDATA%\AntiGem\tools on Windows.
-func ensureTools(ctx context.Context) (string, string, error) {
+func ensureTools(ctx context.Context, progress ProgressFunc) (string, string, error) {
 	if runtime.GOOS != "windows" {
 		gitExe := resolveGitExe()
 		if gitExe == "" {
@@ -117,9 +143,10 @@ func ensureTools(ctx context.Context) (string, string, error) {
 		}
 		return gitExe, ghExe, nil
 	}
+	adoptLegacyPartialDownloads(portableGitExe() == "", portableGhExe() == "")
 	gitExe := portableGitExe()
 	if gitExe == "" {
-		if err := installZipTool(ctx, minGitURL, filepath.Join(toolsDir(), "git"), maxGitZipSize, "git"); err != nil {
+		if err := installZipTool(ctx, minGitURL, filepath.Join(toolsDir(), "git"), maxGitZipSize, "git", progress); err != nil {
 			return "", "", fmt.Errorf("could not install Git for Windows: %w", err)
 		}
 		gitExe = portableGitExe()
@@ -129,7 +156,7 @@ func ensureTools(ctx context.Context) (string, string, error) {
 	}
 	ghExe := portableGhExe()
 	if ghExe == "" {
-		if err := installZipTool(ctx, ghURL, filepath.Join(toolsDir(), "gh"), maxGhZipSize, "gh"); err != nil {
+		if err := installZipTool(ctx, ghURL, filepath.Join(toolsDir(), "gh"), maxGhZipSize, "gh", progress); err != nil {
 			return "", "", fmt.Errorf("could not install GitHub CLI: %w", err)
 		}
 		ghExe = portableGhExe()
@@ -140,7 +167,60 @@ func ensureTools(ctx context.Context) (string, string, error) {
 	return gitExe, ghExe, nil
 }
 
-func installZipTool(ctx context.Context, url, dest string, maxSize int64, kind string) error {
+// adoptLegacyPartialDownloads rescues a download left by AntiGem 1.0.3 (which used temporary download-*.zip
+// files) so the upgrade does not start the download from zero. The old version downloaded git first, then gh.
+func adoptLegacyPartialDownloads(needGit, needGh bool) {
+	tools := toolsDir()
+	if tools == "" {
+		return
+	}
+	matches, err := filepath.Glob(filepath.Join(tools, "download-*.zip"))
+	if err != nil || len(matches) == 0 {
+		return
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		fi, ei := os.Stat(matches[i])
+		fj, ej := os.Stat(matches[j])
+		if ei != nil || ej != nil {
+			return false
+		}
+		return fi.Size() > fj.Size()
+	})
+	target := ""
+	if needGit {
+		target = filepath.Join(tools, ".git.zip.part")
+	} else if needGh {
+		target = filepath.Join(tools, ".gh.zip.part")
+	}
+	moved := ""
+	if target != "" {
+		if _, statErr := os.Stat(target); os.IsNotExist(statErr) {
+			if renameErr := os.Rename(matches[0], target); renameErr == nil {
+				moved = matches[0]
+			}
+		}
+	}
+	for _, p := range matches {
+		if p != moved {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+func validZipFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() == 0 {
+		return false
+	}
+	reader, err := zip.OpenReader(path)
+	if err != nil {
+		return false
+	}
+	_ = reader.Close()
+	return true
+}
+
+func installZipTool(ctx context.Context, url, dest string, maxSize int64, kind string, progress ProgressFunc) error {
 	tools := toolsDir()
 	if tools == "" {
 		return errors.New("AntiGem data folder is unavailable")
@@ -148,76 +228,301 @@ func installZipTool(ctx context.Context, url, dest string, maxSize int64, kind s
 	if err := os.MkdirAll(tools, 0o755); err != nil {
 		return err
 	}
-	zipFile, err := os.CreateTemp(tools, "download-*.zip")
-	if err != nil {
-		return err
-	}
-	zipPath := zipFile.Name()
-	defer os.Remove(zipPath)
-	if err := downloadArchive(ctx, url, zipFile, maxSize); err != nil {
-		zipFile.Close()
-		return err
-	}
-	if err := zipFile.Close(); err != nil {
-		return err
+	// A fixed partial file lets a retry (even after closing and reopening AntiGem) continue where it stopped.
+	partPath := filepath.Join(tools, "."+kind+".zip.part")
+	if !validZipFile(partPath) {
+		zipFile, err := os.OpenFile(partPath, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return err
+		}
+		if err := downloadArchive(ctx, url, zipFile, maxSize, kind, progress); err != nil {
+			_ = zipFile.Close()
+			return err
+		}
+		if err := zipFile.Sync(); err != nil {
+			_ = zipFile.Close()
+			return err
+		}
+		if err := zipFile.Close(); err != nil {
+			return err
+		}
 	}
 	tmpDir, err := os.MkdirTemp(tools, "extract-*")
 	if err != nil {
+		_ = os.Remove(partPath)
 		return err
 	}
 	defer os.RemoveAll(tmpDir)
-	if err := unzipArchive(zipPath, tmpDir); err != nil {
+	if err := unzipArchive(partPath, tmpDir, kind, progress); err != nil {
+		_ = os.Remove(partPath)
 		return err
 	}
 	root, err := locateExtractedRoot(tmpDir, kind)
 	if err != nil {
+		_ = os.Remove(partPath)
 		return err
 	}
 	if err := os.RemoveAll(dest); err != nil {
+		_ = os.Remove(partPath)
 		return err
 	}
 	if err := os.Rename(root, dest); err != nil {
+		_ = os.Remove(partPath)
 		return err
 	}
 	if root != tmpDir {
 		_ = os.RemoveAll(tmpDir)
 	}
+	_ = os.Remove(partPath)
 	return nil
 }
 
-func downloadArchive(ctx context.Context, url string, file *os.File, maxSize int64) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", userAgent)
-	client := &http.Client{Timeout: 20 * time.Minute}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download returned HTTP %d", resp.StatusCode)
-	}
-	written, err := io.Copy(file, io.LimitReader(resp.Body, maxSize+1))
-	if err != nil {
-		return err
-	}
-	if written > maxSize {
-		return errors.New("download is larger than expected")
-	}
-	return nil
+var archiveClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   20 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   20 * time.Second,
+		ResponseHeaderTimeout: 45 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+		// GitHub release downloads can stall on HTTP/2 through some proxies and unstable links; HTTP/1.1 is
+		// reliable and supports Range resumes.
+		ForceAttemptHTTP2: false,
+		TLSNextProto:      map[string]func(string, *tls.Conn) http.RoundTripper{},
+	},
 }
 
-func unzipArchive(zipPath, dest string) error {
+func retryDelay(attempt int) time.Duration {
+	delay := time.Duration(attempt) * 2 * time.Second
+	if delay > 10*time.Second {
+		delay = 10 * time.Second
+	}
+	return delay
+}
+
+func sleepContext(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func parseContentRangeTotal(value string) int64 {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	idx := strings.LastIndex(value, "/")
+	if idx < 0 {
+		return 0
+	}
+	total := strings.TrimSpace(value[idx+1:])
+	if total == "*" || total == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(total, 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+func downloadArchive(ctx context.Context, url string, file *os.File, maxSize int64, tool string, progress ProgressFunc) error {
+	var lastErr error
+	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			return err
+		}
+		offset := info.Size()
+		if offset > maxSize {
+			if err := file.Truncate(0); err != nil {
+				return err
+			}
+			offset = 0
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("Accept-Encoding", "identity")
+		if offset > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+		}
+		reportProgress(progress, Progress{
+			Stage: "downloading", Tool: tool, Downloaded: offset, Attempt: attempt,
+		})
+
+		attemptCtx, cancelAttempt := context.WithCancel(ctx)
+		idle := time.AfterFunc(downloadIdle, cancelAttempt)
+		resp, err := archiveClient.Do(req.WithContext(attemptCtx))
+		if err != nil {
+			idle.Stop()
+			cancelAttempt()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			lastErr = err
+			if !sleepContext(ctx, retryDelay(attempt)) {
+				return ctx.Err()
+			}
+			continue
+		}
+
+		status := resp.StatusCode
+		if status == http.StatusRequestedRangeNotSatisfiable && offset > 0 {
+			resp.Body.Close()
+			idle.Stop()
+			cancelAttempt()
+			_ = file.Truncate(0)
+			offset = 0
+			lastErr = errors.New("download range was rejected")
+			continue
+		}
+		if status == http.StatusOK {
+			if offset != 0 {
+				if err := file.Truncate(0); err != nil {
+					resp.Body.Close()
+					idle.Stop()
+					cancelAttempt()
+					return err
+				}
+				offset = 0
+			}
+		} else if status != http.StatusPartialContent {
+			resp.Body.Close()
+			idle.Stop()
+			cancelAttempt()
+			lastErr = fmt.Errorf("download returned HTTP %d", status)
+			if status < 500 && status != http.StatusTooManyRequests {
+				return lastErr
+			}
+			if !sleepContext(ctx, retryDelay(attempt)) {
+				return ctx.Err()
+			}
+			continue
+		}
+
+		total := int64(0)
+		if status == http.StatusPartialContent {
+			total = parseContentRangeTotal(resp.Header.Get("Content-Range"))
+			if total == 0 && resp.ContentLength > 0 {
+				total = offset + resp.ContentLength
+			}
+		} else if resp.ContentLength > 0 {
+			total = resp.ContentLength
+		}
+		if total > maxSize {
+			resp.Body.Close()
+			idle.Stop()
+			cancelAttempt()
+			return errors.New("download is larger than expected")
+		}
+		if _, err := file.Seek(offset, io.SeekStart); err != nil {
+			resp.Body.Close()
+			idle.Stop()
+			cancelAttempt()
+			return err
+		}
+
+		buf := make([]byte, 64<<10)
+		written := offset
+		var copyErr error
+		lastReport := time.Now()
+		for {
+			n, readErr := resp.Body.Read(buf)
+			if n > 0 {
+				if written+int64(n) > maxSize {
+					copyErr = errors.New("download is larger than expected")
+					break
+				}
+				if _, writeErr := file.Write(buf[:n]); writeErr != nil {
+					copyErr = writeErr
+					break
+				}
+				written += int64(n)
+				idle.Reset(downloadIdle)
+				if time.Since(lastReport) >= 120*time.Millisecond {
+					percent := 0
+					if total > 0 {
+						percent = int(written * 100 / total)
+						if percent > 100 {
+							percent = 100
+						}
+					}
+					reportProgress(progress, Progress{
+						Stage: "downloading", Tool: tool, Downloaded: written, Total: total,
+						Percent: percent, Attempt: attempt,
+					})
+					lastReport = time.Now()
+				}
+			}
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				copyErr = readErr
+				break
+			}
+		}
+		idle.Stop()
+		cancelAttempt()
+		resp.Body.Close()
+		if copyErr == nil {
+			if total > 0 && written != total {
+				copyErr = errors.New("download ended early")
+			} else if err := file.Sync(); err != nil {
+				copyErr = err
+			}
+		}
+		if copyErr == nil {
+			percent := 100
+			if total > 0 {
+				percent = int(written * 100 / total)
+				if percent > 100 {
+					percent = 100
+				}
+			}
+			reportProgress(progress, Progress{
+				Stage: "downloading", Tool: tool, Downloaded: written, Total: total,
+				Percent: percent, Attempt: attempt,
+			})
+			return nil
+		}
+		lastErr = copyErr
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !sleepContext(ctx, retryDelay(attempt)) {
+			return ctx.Err()
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("download failed")
+	}
+	return fmt.Errorf("%w (after %d attempts)", lastErr, downloadAttempts)
+}
+
+func unzipArchive(zipPath, dest, kind string, progress ProgressFunc) error {
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
 	}
 	defer reader.Close()
+	totalFiles := len(reader.File)
 	var total int64
-	for _, entry := range reader.File {
+	lastReport := time.Now()
+	for index, entry := range reader.File {
 		name := strings.ReplaceAll(entry.Name, "\\", "/")
 		clean := path.Clean(name)
 		if clean == "." || clean == "" {
@@ -267,6 +572,14 @@ func unzipArchive(zipPath, dest string) error {
 		}
 		if closeErr != nil {
 			return closeErr
+		}
+		if time.Since(lastReport) >= 150*time.Millisecond || index+1 == totalFiles {
+			percent := 0
+			if totalFiles > 0 {
+				percent = (index + 1) * 100 / totalFiles
+			}
+			reportProgress(progress, Progress{Stage: "extracting", Tool: kind, Percent: percent})
+			lastReport = time.Now()
 		}
 	}
 	return nil
