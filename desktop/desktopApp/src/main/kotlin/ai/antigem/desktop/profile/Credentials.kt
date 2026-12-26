@@ -104,6 +104,16 @@ internal class DesktopProfiles(
     suspend fun removePeerReader(profile: ProfileId) =
         credentialAccess { credentials.remove(profile.readerKey()) }
 
+    // GitHub PAT for the PC GitHub integration. The Go bridge reads the same Windows Credential Manager target
+    // ("AntiGem/bridge/github-token"); the caller owns [bytes] and must wipe it after this call returns.
+    suspend fun saveGithubToken(bytes: ByteArray): Access<Unit> = credentialAccess {
+        if (bytes.isEmpty() || bytes.size > MAX_TOKEN) Access.Problem.UNAVAILABLE
+        else credentials.write(GITHUB_TOKEN_KEY, bytes)
+    }
+
+    suspend fun forgetGithubToken(): Access<Unit> =
+        credentialAccess { credentials.remove(GITHUB_TOKEN_KEY) }
+
     private suspend fun <T> credentialAccess(block: () -> Access<T>): Access<T> =
         withContext(Dispatchers.IO) { vaultResult(block) }
 
@@ -121,5 +131,6 @@ internal class DesktopProfiles(
 
     companion object {
         const val MAX_TOKEN = 2560
+        const val GITHUB_TOKEN_KEY = "github-token"
     }
 }

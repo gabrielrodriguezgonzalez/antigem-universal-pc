@@ -20,19 +20,22 @@ import (
 var (
 	aheadReg        = regexp.MustCompile(`ahead (\d+)`)
 	behindReg       = regexp.MustCompile(`behind (\d+)`)
+	gitBinaryMu     sync.Mutex
 	cachedGitBinary string
-	cachedGitOnce   sync.Once
 )
 
 func getGitBinary() string {
-	cachedGitOnce.Do(func() {
-		if p := config.SafeLookPath("git"); p != "" {
-			cachedGitBinary = p
-			return
-		}
-		cachedGitBinary = "git"
-	})
-	return cachedGitBinary
+	gitBinaryMu.Lock()
+	defer gitBinaryMu.Unlock()
+	if cachedGitBinary != "" {
+		return cachedGitBinary
+	}
+	if p := config.SafeLookPath("git"); p != "" {
+		cachedGitBinary = p
+		return cachedGitBinary
+	}
+	// Never cache a failed lookup: portable tools may be installed after the first call (GitHub sign-in).
+	return "git"
 }
 
 func getEnv() []string {
@@ -40,10 +43,14 @@ func getEnv() []string {
 	if runtime.GOOS == "windows" {
 		// `Path` there, with ';' between folders and none of the Unix/Termux ones
 		home, _ := os.UserHomeDir()
-		if home == "" {
+		dirs := config.ToolBinDirs()
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".gemini", "bin"))
+		}
+		if len(dirs) == 0 {
 			return env
 		}
-		return config.PrependPath(env, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".gemini", "bin"))
+		return config.PrependPath(env, dirs...)
 	}
 	termuxBin := "/data/data/com.termux/files/usr/bin"
 	home, _ := os.UserHomeDir()

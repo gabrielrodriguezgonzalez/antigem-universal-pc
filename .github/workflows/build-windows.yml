@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.2'
+      PC_VERSION: '1.0.3'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,12 +128,14 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.2:** el instalador incluye el bridge Go (`agy_ide_bridge.exe`) y la app lo arranca
-            y conecta automáticamente en `127.0.0.1:1234`. OpenCode se descarga e instala solo la primera vez
-            (desde el registro oficial de npm, ~250 MB) y su servidor se inicia automáticamente; el estado se ve
-            en la pantalla principal y en Ajustes → OpenCode CLI. Nuevos flags de Windows en el bridge.
+            **Novedades 1.0.3:** inicio de sesión en GitHub con Token de Acceso Personal (PAT) guardado en el
+            Administrador de credenciales de Windows, nunca en texto plano. El bridge instala Git para Windows
+            (MinGit) y la GitHub CLI (`gh`) portátiles en `%LOCALAPPDATA%\AntiGem\tools`, configura `git` y `gh`
+            y permite clonar y sincronizar repositorios en `%USERPROFILE%\AntiGem Projects`. Nueva tarjeta de
+            GitHub en la pantalla principal y sección **Ajustes → GitHub** con cuenta, herramientas, identidad de
+            git y lista de repositorios (clonar, sincronizar, abrir carpeta o como proyecto).
 
-            **Estado:** Fase 2 — bridge integrado + OpenCode operativo como backend (aún sin chat de escritorio).
-            Próximas fases: login con Token de GitHub para clonar/sincronizar repos, chat OpenCode, terminal/editor.
+            **Estado:** Fase 3 — login PAT → `git`/`gh` → clonar/sincronizar repositorios.
+            Próximas fases: chat OpenCode, terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

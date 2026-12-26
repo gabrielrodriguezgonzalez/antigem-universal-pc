@@ -30,6 +30,7 @@ import (
 	"gemini-server/pkg/config"
 	"gemini-server/pkg/devicelink"
 	"gemini-server/pkg/dsh"
+	"gemini-server/pkg/github"
 	"gemini-server/pkg/handlers"
 	"gemini-server/pkg/headless"
 	"gemini-server/pkg/hub"
@@ -194,6 +195,10 @@ func main() {
 		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))
 	case "native-host":
 		os.Exit(nativehost.Run(nativehost.ParseArgs(args)))
+	}
+	// Git credential helper used by the desktop GitHub setup: prints the stored PAT for https://github.com only.
+	if len(args) > 0 && args[0] == "git-credential" {
+		os.Exit(github.GitCredentialMain(args[1:]))
 	}
 	if len(args) > 0 && args[0] == "--link-console" {
 		os.Exit(devicelink.Console(args[1:]))
@@ -577,6 +582,9 @@ func run(options devicelink.Options, args []string) int {
 		mux.Handle("/api/dsh/", dshMgr)
 	}
 
+	// GitHub sign-in (PAT in Windows Credential Manager), portable git/gh setup and repository clone/sync
+	mux.Handle("/api/github/", github.NewManager(cfg.ProjectsBaseDir))
+
 	// What every Claude / OpenCode / Codex / DeepSeek Harness chat waits for and how its turns end, sent to the app over /ws as it
 	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat
 	attn := attention.Default()
@@ -860,11 +868,16 @@ func run(options devicelink.Options, args []string) int {
 				}{io.MultiReader(bytes.NewReader(bodyBytes), r.Body), r.Body}
 			}
 			if err == nil && len(bodyBytes) > 0 {
-				trimmed := strings.TrimSpace(string(bodyBytes))
-				if len(trimmed) > 300 {
-					reqPayload = trimmed[:300] + "... (truncated)"
+				if strings.HasPrefix(r.URL.Path, "/api/github/") {
+					// Never log GitHub request bodies or credentials, even on a crash report.
+					reqPayload = "[redacted]"
 				} else {
-					reqPayload = trimmed
+					trimmed := strings.TrimSpace(string(bodyBytes))
+					if len(trimmed) > 300 {
+						reqPayload = trimmed[:300] + "... (truncated)"
+					} else {
+						reqPayload = trimmed
+					}
 				}
 			}
 		}

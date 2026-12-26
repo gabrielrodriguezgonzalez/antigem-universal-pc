@@ -15,7 +15,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 1 | `TargetFormat.Exe`, icono `.ico`, workflow `build-windows.yml` en `windows-latest` | ✅ |
 | 1.1 | Selector de idioma al primer arranque y en Ajustes (Español/English), español integrado, acceso directo al escritorio, versión 1.0.1 | ✅ (compilado en Actions) |
 | 2 | Bridge Go integrado en el `.exe`, arranque y conexión automáticos, OpenCode descargado/instalado e iniciado vía bridge (`@opencode/cli-windows-x64`) | ✅ (compilado en Actions) |
-| 3 | Primer arranque: login PAT → `git`/`gh` → clonar/sincronizar repos | ⏳ |
+| 3 | Login PAT (Credential Manager) → `git`/`gh` portátiles → clonar/sincronizar repositorios | ✅ (compilado en Actions) |
 | 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ⏳ |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
@@ -38,7 +38,7 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 - Conexión a Internet para descargar el CLI de OpenCode la primera vez (~250 MB, desde el registro
   oficial de npm) y para GitHub.
 - Cuenta de GitHub con un Personal Access Token con scopes `repo`, `read:org`, `workflow`
-  (en fases posteriores; todavía no pide token).
+  (los tokens de grano fino también funcionan si tienen acceso a los repositorios).
 
 ## Fase 2: qué hace la app al abrirse
 
@@ -58,13 +58,46 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 6. El estado del bridge y de OpenCode aparece en la pantalla principal y en **Ajustes → OpenCode CLI**
    (instalar/reintentar e iniciar/reiniciar servidor).
 
+## Fase 3: GitHub (PAT → git/gh → repositorios)
+
+1. En **Ajustes → GitHub** (o desde la tarjeta de la pantalla principal) se pulsa
+   **Iniciar sesión con token**. El token se escribe directamente en el
+   Administrador de credenciales de Windows como credencial genérica
+   `AntiGem/bridge/github-token` mediante un campo de contraseña nativo de Swing; nunca entra en el estado
+   de Compose, no se envía en el cuerpo de ninguna petición y los logs de `/api/github/` se redactan.
+2. La app llama a `POST /api/github/login`; el bridge lee el PAT de Credential Manager, lo valida con
+   `GET https://api.github.com/user` y comprueba los scopes (`X-OAuth-Scopes`).
+3. La primera vez el bridge descarga y extrae con protección zip-slip:
+   - MinGit `2.56.1.2` (64 bits) → `%LOCALAPPDATA%\AntiGem\tools\git`
+   - GitHub CLI `gh 2.108.0` → `%LOCALAPPDATA%\AntiGem\tools\gh`
+4. Configura `git` global solo donde falta: `user.name`/`user.email` a partir de la cuenta (o el correo
+   noreply de GitHub) y el credential helper para `https://github.com`:
+   `!"<ruta>\agy_ide_bridge.exe" git-credential`. El helper (`agy_ide_bridge.exe git-credential get`)
+   devuelve el PAT desde Credential Manager a git sin escribirlo en `.gitconfig`.
+5. Configura `gh` sin `gh auth login`: guarda el token en Credential Manager
+   (`gh:github.com:<login>`) y escribe solo los metadatos en
+   `%APPDATA%\GitHub CLI\hosts.yml` (preservando otros hosts).
+6. **Repositorios** lista los repos accesibles (`GET /api/github/repos`), indica cuáles ya están clonados
+   y permite:
+   - **Clonar** en `%USERPROFILE%\AntiGem Projects\<repo>` (`POST /api/github/clone`), validando el
+     nombre `owner/repo` y la ruta destino.
+   - **Sincronizar** con `git fetch --prune` + `git pull --ff-only` (`POST /api/github/sync`), sin forzar
+     historiales divergentes.
+   - **Abrir carpeta** en el Explorador o **Abrir como proyecto** en AntiGem.
+7. **Cerrar sesión** borra el PAT de Credential Manager, la credencial de `gh`, `hosts.yml` de GitHub y la
+   caché `%LOCALAPPDATA%\AntiGem\config\github.json`; los proyectos clonados permanecen.
+8. Endpoints nuevos del bridge: `GET /api/github/status`, `POST /api/github/login`,
+   `POST /api/github/logout`, `GET /api/github/repos`, `POST /api/github/clone`, `POST /api/github/sync`.
+   El archivo `github.json` solo guarda metadatos públicos de la cuenta (login, nombre, avatar, contadores,
+   scopes), nunca el token.
+
 ## Estructura añadida respecto al fork
 
 - `.github/workflows/build-windows.yml` — compilación y publicación del `.exe`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.2; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.3; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
@@ -75,6 +108,12 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
   arranque de OpenCode a través del bridge.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodePanel.kt` — tarjeta de estado en la
   pantalla principal y en Ajustes → OpenCode CLI.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/GitHubProvisioner.kt` — estado, login/logout,
+  repositorios, clonado y sincronización a través del bridge.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/GitHubPanel.kt` — tarjeta de GitHub en la
+  pantalla principal y página completa en Ajustes → GitHub (cuenta, herramientas, identidad, repositorios).
+- `agy_ide_bridge/pkg/github/` — credencial de Windows, helper `git-credential`, instalación segura de
+  MinGit/`gh`, configuración de git/`gh` y endpoints `/api/github/*`.
 - `agy_ide_bridge/pkg/opencode/` y `pkg/handlers/debug_uid_*.go` — soporte Windows del CLI de OpenCode.
 - `scripts/make_windows_icon.py` — regenerador del icono.
 

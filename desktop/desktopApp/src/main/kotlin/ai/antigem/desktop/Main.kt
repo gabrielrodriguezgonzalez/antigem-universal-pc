@@ -73,6 +73,16 @@ fun main(args: Array<String>) {
             OpenCodeProvisioner(appScope, { bridge.serviceBase }, { bridge.controlToken() })
         }
         DisposableEffect(openCode) { onDispose { openCode.close() } }
+        val github = remember(appScope, bridge, profiles) {
+            GitHubProvisioner(
+                scope = appScope,
+                baseUrl = { bridge.serviceBase },
+                token = { bridge.controlToken() },
+                saveCredential = { bytes -> profiles.saveGithubToken(bytes) },
+                forgetCredential = { profiles.forgetGithubToken() },
+            )
+        }
+        DisposableEffect(github) { onDispose { github.close() } }
 
         val nav = remember(controller, initial) {
             DesktopNavigationController(appScope, profiles.preferences, controller, initial)
@@ -96,6 +106,15 @@ fun main(args: Array<String>) {
             if (closing || controller.state.value.target != null) return@LaunchedEffect
             val target = resolveAutoLocalTarget(profiles.preferences, latest)
             if (target != null) controller.attach(target, bridge.attachToken())
+        }
+        LaunchedEffect(github, bridge, bridgeState) {
+            if ((bridgeState is LocalBridgeState.Running || bridgeState is LocalBridgeState.Failed) &&
+                bridge.controlToken() != null
+            ) {
+                github.refresh()
+            } else if (bridgeState is LocalBridgeState.Failed) {
+                github.refresh()
+            }
         }
         LaunchedEffect(controller, openCode, bridge) {
             controller.state.collectLatest { workspace ->
@@ -176,6 +195,7 @@ fun main(args: Array<String>) {
             if (!closing) {
                 latest = nav.applyToPlacement(latest)
                 openCode.close()
+                github.close()
                 controller.close()
                 bridge.close()
                 captureBounds()
@@ -249,6 +269,7 @@ fun main(args: Array<String>) {
                         openCode.resetAutomatic()
                         bridgeAttempt++
                     },
+                    github = github,
                 )
             }
         }

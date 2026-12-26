@@ -2,12 +2,14 @@
 // (AgentAppShell.kt, TopBarBackdrop.kt, ConversationPaneChrome.kt; GPL-3.0).
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.GitHubProvisioner
 import ai.antigem.desktop.LocalBridgeState
 import ai.antigem.desktop.OpenCodeProvisioner
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.render.DesktopConversationExporter
 import ai.antigem.desktop.session.DesktopCodexRegistration
 import ai.antigem.desktop.transport.HubState
+import ai.antigem.desktop.transport.Project
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.Conversation
 import ai.antigem.i18n.L
@@ -93,6 +95,7 @@ internal fun DesktopShell(
     openCode: OpenCodeProvisioner? = null,
     bridgeState: LocalBridgeState? = null,
     onRetryBridge: (() -> Unit)? = null,
+    github: GitHubProvisioner? = null,
 ) {
     val workspaceState by controller.state.collectAsState()
     val codexSnapshot by controller.codex.state.collectAsState()
@@ -166,7 +169,7 @@ internal fun DesktopShell(
     val latestBridgeState = rememberUpdatedState(bridgeState)
     val latestRetryBridge = rememberUpdatedState(onRetryBridge)
 
-    val primaryContent = remember(nav, controller, preferences, parent, openCode) {
+    val primaryContent = remember(nav, controller, preferences, parent, openCode, github) {
         movableContentOf {
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
@@ -196,6 +199,14 @@ internal fun DesktopShell(
                     openCode = openCode,
                     bridgeState = currentBridgeState,
                     onRetryBridge = currentRetryBridge,
+                    github = github,
+                    onOpenProject = { name, path ->
+                        val id = nav.visitId
+                        nav.closeSettings(id)
+                        val project = Project(name, path)
+                        nav.requestWorkspaceSwitch(project)
+                        if (!controller.codex.state.value.open) controller.openCodex(project)
+                    },
                 )
             } else if (ws.attached && ws.peer == null && cs.open) {
                 CodexChatPane(
@@ -220,6 +231,13 @@ internal fun DesktopShell(
                             openCode = openCode,
                             bridgeState = currentBridgeState,
                             onRetryBridge = currentRetryBridge,
+                        )
+                        GitHubCard(
+                            github = github,
+                            parent = parent,
+                            onOpenSettings = {
+                                nav.openSettings(DesktopNavigationController.SETTINGS_GITHUB, fromDrawer = false)
+                            },
                         )
                         ConnectionsWorkbench(
                             parent = parent,

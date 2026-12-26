@@ -66,7 +66,10 @@ func LoadConfig() *Config {
 	brain := filepath.Join(appData, "brain")
 	tokenFile := filepath.Join(appData, "antigravity-oauth-token")
 	projectsBase := filepath.Join(home, "projects")
-	if fi, err := os.Stat(projectsBase); err != nil || !fi.IsDir() {
+	if runtime.GOOS == "windows" {
+		// Desktop builds clone repositories into a dedicated folder, never into the home directory or a transient cwd.
+		projectsBase = filepath.Join(home, "AntiGem Projects")
+	} else if fi, err := os.Stat(projectsBase); err != nil || !fi.IsDir() {
 		if fi2, err2 := os.Stat(workspace); err2 == nil && fi2.IsDir() {
 			projectsBase = workspace
 		}
@@ -158,18 +161,56 @@ func SafeLookPath(name string) string {
 	return ""
 }
 
+// AntiGemDataRoot returns the per-user AntiGem data folder. Windows installs keep their data in
+// %LOCALAPPDATA%\AntiGem (matching the desktop app); other platforms keep using ~/.antigem.
+func AntiGemDataRoot() string {
+	if runtime.GOOS == "windows" {
+		if local := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); local != "" {
+			return filepath.Join(local, "AntiGem")
+		}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, "AppData", "Local", "AntiGem")
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".antigem")
+	}
+	return ""
+}
+
+// ToolBinDirs lists the folders where the PC build keeps its portable tools (MinGit, GitHub CLI, OpenCode).
+func ToolBinDirs() []string {
+	root := AntiGemDataRoot()
+	if root == "" {
+		return nil
+	}
+	tools := filepath.Join(root, "tools")
+	return []string{
+		filepath.Join(tools, "git", "cmd"),
+		filepath.Join(tools, "git", "usr", "bin"),
+		filepath.Join(tools, "git", "mingw64", "bin"),
+		filepath.Join(tools, "gh", "bin"),
+		filepath.Join(tools, "opencode"),
+	}
+}
+
 // lookPathWindows is SafeLookPath on Windows: the same home folders, then PATH, both with exec.LookPath, which
 // adds the PATHEXT extensions (.exe, .cmd…) that Windows programs need.
 func lookPathWindows(name string) string {
 	var candidates []string
 	if filepath.IsAbs(name) {
 		candidates = append(candidates, name)
-	} else if home, _ := os.UserHomeDir(); home != "" {
-		candidates = append(candidates,
-			filepath.Join(home, ".local", "bin", name),
-			filepath.Join(home, ".gemini", "bin", name),
-			filepath.Join(home, ".antigravity", "bin", name),
-		)
+	} else {
+		for _, dir := range ToolBinDirs() {
+			candidates = append(candidates, filepath.Join(dir, name))
+		}
+		if home, _ := os.UserHomeDir(); home != "" {
+			candidates = append(candidates,
+				filepath.Join(home, ".local", "bin", name),
+				filepath.Join(home, ".gemini", "bin", name),
+				filepath.Join(home, ".antigravity", "bin", name),
+			)
+		}
 	}
 	for _, c := range candidates {
 		// a path without an extension is tried with the PATHEXT ones (agy -> agy.exe)
