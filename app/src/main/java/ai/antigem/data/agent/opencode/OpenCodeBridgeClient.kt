@@ -2,11 +2,8 @@ package ai.antigem.data.agent.opencode
 
 import ai.antigem.data.memory.memoryPage
 import ai.antigem.data.memory.readChatPage
-import ai.antigem.ui.chat.ChatPerf
-import ai.antigem.data.preferences.AuthPreferences
-import ai.antigem.data.remote.AgyBridgeService
-import ai.antigem.data.remote.McpDeviceId
 import ai.antigem.i18n.L
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -107,18 +104,21 @@ private data class SimpleResponse(val success: Boolean = false, val error: Strin
  * Talks to the bridge's `/api/opencode/` endpoints. `/x/...` is OpenCode's own v2 API relayed by the bridge (which
  * runs `opencode serve` and adds its password); the rest is the bridge's own (status, custom providers).
  */
-class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.instance) {
+class OpenCodeBridgeClient(
+    private val transport: OpenCodeBridgeTransport,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
     private val jsonType = "application/json".toMediaType()
 
-    private fun url(path: String) = AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/opencode" + path
+    private fun url(path: String) = transport.baseHttpUrl().trimEnd('/') + "/api/opencode" + path
 
     /** Cold starts of `opencode serve` can take a while on a phone. */
-    private val client by lazy { bridge.client.newBuilder().readTimeout(75, TimeUnit.SECONDS).build() }
+    private val client by lazy { transport.httpClient.newBuilder().readTimeout(75, TimeUnit.SECONDS).build() }
 
     /** The event stream: OpenCode sends a heartbeat every 15 s, so a minute of silence means the connection is dead. */
-    private val streamClient by lazy { bridge.client.newBuilder().readTimeout(60, TimeUnit.SECONDS).retryOnConnectionFailure(true).build() }
+    private val streamClient by lazy { transport.httpClient.newBuilder().readTimeout(60, TimeUnit.SECONDS).retryOnConnectionFailure(true).build() }
 
-    private suspend fun execute(request: Request, timeoutMs: Long? = null): String = withContext(Dispatchers.IO) {
+    private suspend fun execute(request: Request, timeoutMs: Long? = null): String = withContext(ioDispatcher) {
         val call = client.newCall(request)
         if (timeoutMs != null) call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         call.execute().use { resp ->
@@ -149,12 +149,12 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
             method == "POST" || method == "PUT" || method == "PATCH" -> "{}".toRequestBody(jsonType)
             else -> null
         }
-        val perfStart = if (ChatPerf.on) System.nanoTime() else 0L
+        val perfStart = if (transport.perfEnabled) System.nanoTime() else 0L
         val text = execute(Request.Builder().url(url("/x$path")).method(method, rb).build())
-        if (!ChatPerf.on) return@runCatching if (text.isBlank()) JsonNull else OpenCodeJson.parseToJsonElement(text)
+        if (!transport.perfEnabled) return@runCatching if (text.isBlank()) JsonNull else OpenCodeJson.parseToJsonElement(text)
         val perfFetched = System.nanoTime()
         val parsed = if (text.isBlank()) JsonNull else OpenCodeJson.parseToJsonElement(text)
-        ChatPerf.net("opencode $method ${path.substringBefore('?')}", text.length.toLong(), (perfFetched - perfStart) / 1_000_000, (System.nanoTime() - perfFetched) / 1_000_000)
+        transport.perfNet("opencode $method ${path.substringBefore('?')}", text.length.toLong(), (perfFetched - perfStart) / 1_000_000, (System.nanoTime() - perfFetched) / 1_000_000)
         parsed
     }
 
@@ -164,7 +164,7 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
         client.memoryPage(Request.Builder().url(url("/x$path")).get().build(), OpenCodeJson, onRead)
 
     /** Decode one bounded message page and report its decompressed size. */
-    internal suspend fun messagePage(path: String): Result<Pair<JsonObject, Int>> = withContext(Dispatchers.IO) {
+    internal suspend fun messagePage(path: String): Result<Pair<JsonObject, Int>> = withContext(ioDispatcher) {
         runCatching {
             val request = Request.Builder().url(url("/x$path")).get().build()
             client.newCall(request).execute().use { response ->
@@ -234,7 +234,7 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(15_000L)
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(ioDispatcher)
 
     // ---- bridge endpoints
 
@@ -413,7 +413,7 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
 
     internal suspend fun updateMcpHeaders(name: String, url: String, headers: Map<String, String>): Result<Unit> = runCatching {
         val config = mcpList().getOrThrow().firstOrNull { it.name == name && it.saved }?.config
-        check(config != null && config.str("type") == "remote" && config.str("url") == url && McpDeviceId.isAppEndpoint(url)) {
+        check(config != null && config.str("type") == "remote" && config.str("url") == url && transport.isLocalAppMcpEndpoint(url)) {
             L.settings.mcpDeviceId.serverChanged
         }
         val updated = JsonObject(headers.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) })
@@ -454,7 +454,7 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
             put("base64Data", kotlinx.serialization.json.JsonPrimitive(base64))
             if (projectPath.isNotBlank()) put("projectPath", kotlinx.serialization.json.JsonPrimitive(projectPath))
         }
-        val req = Request.Builder().url(AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/upload")
+        val req = Request.Builder().url(transport.baseHttpUrl().trimEnd('/') + "/api/upload")
             .post(OpenCodeJson.encodeToString(JsonElement.serializer(), body).toRequestBody(jsonType)).build()
         OpenCodeJson.parseToJsonElement(execute(req)).obj().str("path") ?: error("the server did not save the file")
     }

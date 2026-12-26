@@ -5,8 +5,7 @@ package ai.antigem.desktop.shell
 import ai.antigem.data.agent.HiddenChats
 import ai.antigem.data.remote.HostFileUri
 import ai.antigem.desktop.render.DesktopConversationExporter
-import ai.antigem.desktop.session.DesktopCodexController
-import ai.antigem.desktop.session.DesktopCodexSnapshot
+import ai.antigem.desktop.session.Editor
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.Conversation
@@ -124,12 +123,29 @@ internal fun desktopHistoryCardColor(): Color {
     return if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.background
 }
 
+/** Shared history contract for the desktop Codex and OpenCode controllers. */
+internal data class DesktopHistoryView(
+    val agent: AgentKind,
+    val conversations: List<Conversation>,
+    val savedDrafts: List<Editor>,
+    val currentConversationId: String?,
+    val ownerScopeKey: String?,
+    val sessionReady: Boolean,
+    val isStreaming: Boolean,
+    val waiting: Boolean,
+    val refresh: () -> Unit,
+    val fork: (String) -> Unit,
+    val setArchived: (String, Boolean) -> Unit,
+    val rename: (String, String) -> Unit,
+    val delete: (String) -> Unit,
+    val loadMessages: suspend (Conversation) -> List<ChatMessage>,
+)
+
 @Composable
 internal fun DesktopHistorySidebar(
     nav: DesktopNavigationController,
     workspaceState: WorkspaceState,
-    codexSnapshot: DesktopCodexSnapshot,
-    codex: DesktopCodexController,
+    chatHistory: DesktopHistoryView,
     parent: Component?,
     isOpen: Boolean,
     onConversationSelected: (String) -> Unit,
@@ -153,12 +169,12 @@ internal fun DesktopHistorySidebar(
     val hiddenIds by HiddenChats.hiddenFromList.collectAsState()
 
     // Merge remote threads with unsent local drafts so local drafts appear cleanly in the unified list.
-    val allConversations = remember(codexSnapshot.conversations, codexSnapshot.savedDrafts) {
-        val remoteIds = codexSnapshot.conversations.mapTo(HashSet()) { it.id }
-        val localDrafts = codexSnapshot.savedDrafts
+    val allConversations = remember(chatHistory.conversations, chatHistory.savedDrafts) {
+        val remoteIds = chatHistory.conversations.mapTo(HashSet()) { it.id }
+        val localDrafts = chatHistory.savedDrafts
             .mapNotNull { it.local }
             .filter { it.id !in remoteIds }
-        if (localDrafts.isEmpty()) codexSnapshot.conversations else localDrafts + codexSnapshot.conversations
+        if (localDrafts.isEmpty()) chatHistory.conversations else localDrafts + chatHistory.conversations
     }
 
     val filter = state.filter
@@ -170,7 +186,7 @@ internal fun DesktopHistorySidebar(
         parents = state.parents,
         groups = state.groups,
         teamsEnabled = false,
-        accountScope = codexSnapshot.ownerScopeKey,
+        accountScope = chatHistory.ownerScopeKey,
     )
     val snapshot = rememberHistorySnapshot(
         state = state,
@@ -186,7 +202,7 @@ internal fun DesktopHistorySidebar(
     val folders = snapshot.catalog.folders
     val rows = snapshot.rows.items
     val count = snapshot.count
-    val currentId = codexSnapshot.currentConversation?.id?.takeIf { it.isNotBlank() }
+    val currentId = chatHistory.currentConversationId?.takeIf { it.isNotBlank() }
     val ancestors = remember(snapshot.navigation, currentId) {
         if (currentId != null) snapshot.navigation.ancestors(currentId) else emptyList()
     }
@@ -213,7 +229,7 @@ internal fun DesktopHistorySidebar(
 
     fun exportConversationToClipboard(conv: Conversation) {
         scope.launch {
-            val messages = withContext(Dispatchers.IO) { codex.loadHistoryMessages(conv) }
+            val messages = withContext(Dispatchers.IO) { chatHistory.loadMessages(conv) }
             val md = DesktopConversationExporter.exportMarkdown(conv.title, conv.id, messages)
             statusNotice = if (selectionHost.copyText(conv.title, md)) L.common.copied else L.desktopNav.exportFailed
         }
@@ -221,7 +237,7 @@ internal fun DesktopHistorySidebar(
 
     fun exportConversationToFile(conv: Conversation) {
         scope.launch {
-            val messages = withContext(Dispatchers.IO) { codex.loadHistoryMessages(conv) }
+            val messages = withContext(Dispatchers.IO) { chatHistory.loadMessages(conv) }
             val md = DesktopConversationExporter.exportMarkdown(conv.title, conv.id, messages)
             val safeName = conv.title.ifBlank { "conversation" }
                 .replace(Regex("[^A-Za-z0-9._ -]"), "_")
@@ -264,9 +280,9 @@ internal fun DesktopHistorySidebar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (codexSnapshot.sessionReady) {
+            if (chatHistory.sessionReady) {
                 IconButton(
-                    onClick = { codex.refreshThreads() },
+                    onClick = { chatHistory.refresh() },
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
@@ -359,10 +375,10 @@ internal fun DesktopHistorySidebar(
                             }
                         }
 
-                        if (codexSnapshot.sessionReady) {
+                        if (chatHistory.sessionReady) {
                             DesktopHistoryFiltersBar(
                                 agents = remember(snapshot.catalog.agents) {
-                                    val base = snapshot.catalog.agents.ifEmpty { setOf(AgentKind.CODEX) }
+                                    val base = snapshot.catalog.agents.ifEmpty { setOf(chatHistory.agent) }
                                     AgentKind.entries.filter { it in base }
                                 },
                                 folders = folders,
@@ -442,7 +458,7 @@ internal fun DesktopHistorySidebar(
                     is HistoryRow.Session -> {
                         val conv = row.chat
                         val selectedRow = currentId == conv.id
-                        val isDraft = codexSnapshot.savedDrafts.any { it.id == conv.id && it.local != null }
+                        val isDraft = chatHistory.savedDrafts.any { it.id == conv.id && it.local != null }
                         val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
                         DesktopHistorySessionRow(
                             row = row,
@@ -452,8 +468,8 @@ internal fun DesktopHistorySidebar(
                             isDraft = isDraft,
                             project = folders.path(conv),
                             showProject = !grouped && filter.folder == null,
-                            running = conv.isRunning || (selectedRow && codexSnapshot.isStreaming),
-                            waiting = selectedRow && (codexSnapshot.pendingApprovals.isNotEmpty() || codexSnapshot.question != null),
+                            running = conv.isRunning || (selectedRow && chatHistory.isStreaming),
+                            waiting = selectedRow && (chatHistory.waiting),
                             onSelect = {
                                 nav.closeSearch()
                                 onConversationSelected(conv.id)
@@ -462,10 +478,10 @@ internal fun DesktopHistorySidebar(
                             onRename = { renameTarget = conv },
                             onFork = if (!isDraft && !conv.readOnly) ({
                                 nav.closeSearch()
-                                codex.forkConversation(conv.id)
+                                chatHistory.fork(conv.id)
                             }) else null,
                             onToggleArchive = if (!isDraft && !conv.readOnly) ({
-                                codex.setArchived(conv.id, !conv.archived)
+                                chatHistory.setArchived(conv.id, !conv.archived)
                             }) else null,
                             onExportClipboard = { exportConversationToClipboard(conv) },
                             onExportFile = { exportConversationToFile(conv) },
@@ -480,7 +496,7 @@ internal fun DesktopHistorySidebar(
                 }
             }
 
-            if (!codexSnapshot.sessionReady) {
+            if (!chatHistory.sessionReady) {
                 item(key = "desktop_unattached_hint") {
                     Text(
                         L.desktopNav.attachToBrowse,
@@ -532,7 +548,7 @@ internal fun DesktopHistorySidebar(
             conversation = target,
             onDismiss = { renameTarget = null },
             onSave = { newTitle ->
-                codex.renameConversation(target.id, newTitle)
+                chatHistory.rename(target.id, newTitle)
                 renameTarget = null
             },
         )
@@ -547,7 +563,7 @@ internal fun DesktopHistorySidebar(
                 deleteTarget = null
                 rememberRemoval(id)
                 nav.pinnedStore.setPinned(id, false)
-                codex.deleteConversation(id)
+                chatHistory.delete(id)
             },
         )
     }
@@ -559,7 +575,7 @@ internal fun DesktopHistorySidebar(
             query = query,
             onQuery = state::changeQuery,
             folders = folders,
-            loadMessages = codex::loadHistoryMessages,
+            loadMessages = chatHistory.loadMessages,
             onSelectConversation = { id ->
                 showAdvancedSearch = false
                 nav.closeSearch()

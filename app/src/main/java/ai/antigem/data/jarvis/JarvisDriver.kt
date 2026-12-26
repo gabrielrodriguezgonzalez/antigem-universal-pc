@@ -90,8 +90,8 @@ object JarvisDriver {
 
     private fun newClaude() = ClaudeChatBackend(JarvisController.app, JarvisController.scopeForDrivers, ChatSessionStore(), vm.claudePrefs, ClaudeBridgeClient())
 
-    private fun newOpenCode() = OpenCodeChatBackend(
-        JarvisController.app, JarvisController.scopeForDrivers, ChatSessionStore(), vm.openCodePrefs, OpenCodeBridgeClient(),
+    private fun newOpenCode() = ai.antigem.data.agent.opencode.androidOpenCodeBackend(
+        JarvisController.app, JarvisController.scopeForDrivers, ChatSessionStore(), vm.openCodePrefs,
         rememberChoices = false
     ).also { it.start() }
 

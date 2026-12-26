@@ -97,7 +97,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** OpenCode: one `opencode serve` on the bridge for all its chats (any provider, OpenAI-compatible ones included). */
     val openCodePrefs = ai.antigem.data.agent.opencode.OpenCodePreferences(application)
-    val openCodeBackend = ai.antigem.data.agent.opencode.OpenCodeChatBackend(application, viewModelScope, store, openCodePrefs, toolPreviews = true)
+    val openCodeBackend = ai.antigem.data.agent.opencode.androidOpenCodeBackend(application, viewModelScope, store, openCodePrefs, toolPreviews = true)
 
     /** Codex: one `codex app-server` on the bridge for all its chats (OpenAI's Codex CLI, ChatGPT sign-in). */
     val codexPrefs = ai.antigem.data.agent.codex.CodexPreferences(application)

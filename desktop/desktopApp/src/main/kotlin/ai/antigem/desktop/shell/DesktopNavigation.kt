@@ -234,7 +234,7 @@ internal class DesktopNavigationController(
             current.drawerOpen = compactDrawerOpen
             current.anchor = HistoryListAnchor(historyList, searchList)
             current.workspacePath = activeWorkspacePath
-            val conv = workspace.codex.state.value.currentConversation
+            val conv = workspace.activeChat().currentConversation
             if (conv != null) {
                 current.chat = ChatTarget(conv.id, conv.agent)
             }
@@ -270,7 +270,7 @@ internal class DesktopNavigationController(
 
     fun openChat(target: ChatTarget? = null, workspacePath: String? = null) {
         if (stack.activeMode == AppViewMode.CHAT && target != null) {
-            val cur = workspace.codex.state.value.currentConversation
+            val cur = workspace.activeChat().currentConversation
             if (cur?.id == target.id && cur.agent == target.agent) {
                 closeCompactDrawer()
                 return
@@ -283,8 +283,8 @@ internal class DesktopNavigationController(
         }
         closeCompactDrawer()
         if (target != null) {
-            if (workspace.codex.state.value.sessionReady) {
-                workspace.codex.selectConversation(target.id)
+            if (workspace.activeChat().sessionReady) {
+                workspace.activeChat().selectConversation(target.id)
             } else {
                 pendingDeepLinkChat = target
             }
@@ -317,9 +317,9 @@ internal class DesktopNavigationController(
             restored.anchor?.restore(historyList, searchList) { searchList = it }
             compactDrawerOpen = restored.drawerOpen
             restored.chat?.let { target ->
-                val current = workspace.codex.state.value.currentConversation
-                if (workspace.codex.state.value.sessionReady && current?.id != target.id) {
-                    workspace.codex.selectConversation(target.id)
+                val current = workspace.activeChat().currentConversation
+                if (workspace.activeChat().sessionReady && current?.id != target.id) {
+                    workspace.activeChat().selectConversation(target.id)
                 }
             }
             if (!restored.drawerOpen) focusChatRequest++
@@ -330,16 +330,17 @@ internal class DesktopNavigationController(
     /** Guarded workspace switch: warns if the active chat has an unsaved buffer or pending attachment/queue. */
     fun requestWorkspaceSwitch(project: Project?, force: Boolean = false) {
         val nextPath = project?.path?.takeIf { it.isNotBlank() }
-        if (activeWorkspacePath == nextPath && workspace.codex.state.value.selectedWorkspace?.path == nextPath) return
+        val active = workspace.activeChat()
+        if (activeWorkspacePath == nextPath && active.selectedWorkspace?.path == nextPath) return
         val apply: (Boolean) -> Unit = { discard ->
-            if (discard) workspace.codex.discardCurrentDraft()
+            if (discard) active.discardCurrentDraft()
             activeWorkspacePath = nextPath
-            if (workspace.codex.state.value.open) {
-                workspace.codex.selectWorkspace(project)
+            if (active.open) {
+                active.selectWorkspace(project)
             }
             focusChatRequest++
         }
-        if (!force && workspace.codex.hasUnsavedBuffer()) {
+        if (!force && workspace.activeChat().hasUnsavedBuffer()) {
             pendingGuard = PendingGuardedAction(
                 label = project?.name ?: L.desktopCodex.noWorkspace,
                 execute = apply,
@@ -351,7 +352,7 @@ internal class DesktopNavigationController(
 
     /** Guarded disconnect / profile switch so unsent buffers are never silently dropped. */
     fun requestGuardedAction(label: String, force: Boolean = false, action: (discardDraft: Boolean) -> Unit) {
-        if (!force && workspace.codex.hasUnsavedBuffer()) {
+        if (!force && workspace.activeChat().hasUnsavedBuffer()) {
             pendingGuard = PendingGuardedAction(label, action)
         } else {
             action(false)
@@ -371,21 +372,23 @@ internal class DesktopNavigationController(
     /** Sync active workspace when Codex resolves or falls back from a deleted project. */
     fun syncWorkspaceFromSession(selectedWorkspace: Project?) {
         val path = selectedWorkspace?.path?.takeIf { it.isNotBlank() }
-        if (workspace.codex.state.value.sessionReady && activeWorkspacePath != path) {
+        val active = workspace.activeChat()
+        if (active.sessionReady && activeWorkspacePath != path) {
             activeWorkspacePath = path
         }
     }
 
     /** Deliver queued deep-link chat/new-chat once Codex session becomes ready. */
     fun flushPendingDeepLinks() {
-        if (!workspace.codex.state.value.sessionReady) return
+        val active = workspace.activeChat()
+        if (!active.sessionReady) return
         val target = pendingDeepLinkChat
         if (target != null) {
             pendingDeepLinkChat = null
-            workspace.codex.selectConversation(target.id)
+            active.selectConversation(target.id)
         } else if (pendingDeepLinkNewChat) {
             pendingDeepLinkNewChat = false
-            workspace.codex.newChat()
+            active.newChat()
         }
     }
 
@@ -412,8 +415,8 @@ internal class DesktopNavigationController(
                         captureCurrentVisit()
                         stack.push(AppViewMode.CHAT)
                         closeCompactDrawer()
-                        if (workspace.codex.state.value.sessionReady) {
-                            workspace.codex.newChat()
+                        if (workspace.activeChat().sessionReady) {
+                            workspace.activeChat().newChat()
                         } else {
                             pendingDeepLinkNewChat = true
                         }
@@ -457,7 +460,7 @@ internal class DesktopNavigationController(
         const val SETTINGS_GITHUB = "GITHUB"
 
         val DEFAULT_ENABLED_MODES: Set<AppViewMode> = setOf(AppViewMode.CHAT)
-        val DEFAULT_ENABLED_AGENTS: Set<AgentKind> = setOf(AgentKind.CODEX)
+        val DEFAULT_ENABLED_AGENTS: Set<AgentKind> = setOf(AgentKind.OPENCODE, AgentKind.CODEX)
         val DEFAULT_SETTINGS_SECTIONS: Set<String> = setOf(
             SETTINGS_MAIN,
             SETTINGS_APPEARANCE,

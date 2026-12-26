@@ -1,7 +1,7 @@
 package ai.antigem.data.agent.opencode
 
-import android.app.Application
-import android.util.Log
+import ai.antigem.data.agent.AttachedFileBlocks
+import ai.antigem.data.agent.PromptText
 import ai.antigem.data.agent.queue.QueueDelivery
 import ai.antigem.data.agent.queue.PendingMessage
 import ai.antigem.data.agent.queue.QueueTurn
@@ -17,6 +17,7 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.Conversation
 import ai.antigem.domain.model.ToolCall
 import ai.antigem.data.agent.claude.isBridgeUnreachable
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
@@ -73,17 +74,19 @@ data class OpenCodeProviderInfo(val id: String, val name: String)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenCodeChatBackend(
-    private val application: Application,
     private val backendScope: CoroutineScope,
     private val store: ChatSessionStore,
-    val prefs: OpenCodePreferences,
-    val client: OpenCodeBridgeClient = OpenCodeBridgeClient(),
+    val prefs: OpenCodeSettings,
+    val client: OpenCodeBridgeClient,
+    private val host: OpenCodeBackendHost = OpenCodeBackendHost.Default,
     /** Model and agent picked in this backend become the defaults for new chats (false for Jarvis' own chat). */
     private val rememberChoices: Boolean = true,
     /** Extra permission rules for every chat of this backend (Jarvis' chat: no question forms nobody sees). */
     private val extraRules: List<JsonObject> = emptyList(),
     /** Big tool outputs of a loaded history come as previews, read whole when their card is opened (the chat screen's chats only). */
-    private val toolPreviews: Boolean = false
+    private val toolPreviews: Boolean = false,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val worker: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
 ) : AgentChatBackend {
 
     override val kind = AgentKind.OPENCODE
@@ -174,8 +177,7 @@ class OpenCodeChatBackend(
     var onTurnFinished: () -> Unit = {}
 
     // ---- below: only touched on [worker]
-    private val worker = Dispatchers.Default.limitedParallelism(1)
-    private val transcript = OpenCodeTranscript()
+    private val transcript = OpenCodeTranscript(host = host)
     private var attachedId: String? = null
     private var attachmentVersion = 0L
     /** Chats whose last full load stopped at its page limit: their older messages are not in the chat (the prompt list says so). */
@@ -459,13 +461,13 @@ class OpenCodeChatBackend(
         if (showProgress && _state.value != OpenCodeState.READY) _state.value = OpenCodeState.CHECKING
         var result = client.status()
         while (result.exceptionOrNull()?.isBridgeUnreachable() == true &&
-            ai.antigem.data.agent.claude.BridgeStartup.isStartingUp()
+            host.isBridgeStartingUp()
         ) {
             if (_state.value != OpenCodeState.READY) _state.value = OpenCodeState.CHECKING
             delay(2_000)
             result = client.status()
         }
-        if (result.isSuccess) ai.antigem.data.agent.claude.BridgeStartup.markReached()
+        if (result.isSuccess) host.markBridgeReached()
         result
             .onSuccess { st ->
                 _status.value = st
@@ -507,7 +509,7 @@ class OpenCodeChatBackend(
                             refreshStatus()
                             if (ok) {
                                 // syncs or removes `$PREFIX/bin/opencode` right away, not only after the next restart
-                                ai.antigem.data.local.LocalEnvironmentManager.ensureOpenCodeWrapper(application)
+                                host.ensureOpenCodeWrapper()
                                 if (action == "uninstall") {
                                     _allModels.value = emptyList()
                                     _availableModels.value = emptyList()
@@ -734,7 +736,7 @@ class OpenCodeChatBackend(
         val dir = s.o("location").str("directory").orEmpty()
         return Conversation(
             id = id,
-            title = s.str("title")?.let { ai.antigem.data.remote.PromptExpansion.cleanTitle(it) }?.takeIf { it.isNotBlank() } ?: "New Chat",
+            title = s.str("title")?.let { PromptText.cleanTitle(it) }?.takeIf { it.isNotBlank() } ?: "New Chat",
             modelId = OpenCodeTranscript.modelRef(s.o("model")).orEmpty(),
             sessionId = id,
             createdAt = s.o("time").long("created") ?: 0L,
@@ -915,7 +917,7 @@ class OpenCodeChatBackend(
             transcript.loadHistory(items, active, preserveLiveCompacting)
             if (olderLeft) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
         }
-        ai.antigem.ui.chat.ChatPerf.mark("history applied", "items=${items.size} pages=$pages merge=$merge", id)
+        if (host.perfEnabled) host.perfMark("history applied", "items=${items.size} pages=$pages merge=$merge", id)
         transcript.pendingPermissions.clear()
         transcript.pendingForms.clear()
         for (p in perms) permissionOf(p)?.let { transcript.addPermission(it) }
@@ -1000,7 +1002,7 @@ class OpenCodeChatBackend(
         if (delivery == null) store.attachments.value = emptyList()
         val text = content.trim()
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
-            val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.openCodeChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.openCodeChatBackend.chat
+            val first = PromptText.collapse(text.ifBlank { L.agent.openCodeChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.openCodeChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
         } else conv.title
         val updated = conv.copy(title = title, updatedAt = System.currentTimeMillis(), modelId = _selectedModelId.value)
@@ -1084,8 +1086,8 @@ class OpenCodeChatBackend(
                 }
             }
             // project checkpoint (when on): the files right before OpenCode gets the message
-            if (busy || delivery?.immediate == true) ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurnInBackground(AgentKind.OPENCODE, conv.id, updated.workspaceUri, msgId, text)
-            else ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurn(AgentKind.OPENCODE, conv.id, updated.workspaceUri, msgId, text)
+            if (busy || delivery?.immediate == true) host.beforeTurnInBackground(conv.id, updated.workspaceUri, msgId, text)
+            else host.beforeTurn(conv.id, updated.workspaceUri, msgId, text)
             val files = mutableListOf<JsonObject>()
             val notes = mutableListOf<String>()
             for (a in atts) attachmentPart(a, files, notes)
@@ -1098,7 +1100,7 @@ class OpenCodeChatBackend(
             val promptText = (listOf(text) + notes).filter { it.isNotBlank() }.joinToString("\n\n")
             // "/name …" picked from the "/" menu: one of OpenCode's commands runs through its command call (OpenCode
             // stores the command's own prompt as the message, so the typed one is dropped); a skill is attached
-            val typed = ai.antigem.data.remote.PromptExpansion.collapse(text).trim()
+            val typed = PromptText.collapse(text).trim()
             val slashName = Regex("^/([A-Za-z0-9_.:-]+)(\\s|$)").find(typed)?.groupValues?.get(1)
             if (slashName != null && slashName in commandNames) {
                 val args = typed.removePrefix("/$slashName").trim()
@@ -1128,7 +1130,7 @@ class OpenCodeChatBackend(
 
     private fun attachmentPart(a: ChatAttachment, files: MutableList<JsonObject>, notes: MutableList<String>) {
         // its own data, or (a picture shown from a saved file) the file's
-        val b64 = ai.antigem.data.media.InlineMediaStore.base64Of(a)
+        val b64 = host.base64Of(a)
         // a file by path is already listed in the message's text; only an image's shrunk copy is sent itself
         if (a.reference && b64.isNullOrBlank()) return
         val mime = a.mimeType ?: if (a.isImage) "image/png" else "application/octet-stream"
@@ -1150,7 +1152,7 @@ class OpenCodeChatBackend(
 
     private fun fail(id: String, msgId: String, pendingTurn: ActiveTurn?, title: String, e: Throwable?) {
         store.onTurnEnded(kind, id, true, false)
-        Log.w(TAG, "$title: ${e?.message}")
+        host.logWarn(TAG, "$title: ${e?.message}")
         val abandonedTurn = pendingTurn != null && activeTurns[id] === pendingTurn
         if (abandonedTurn) {
             activeTurns.remove(id)
@@ -1183,24 +1185,42 @@ class OpenCodeChatBackend(
         }
     }
 
+    /** Deletes a remote session and forgets it locally without changing the selected chat (desktop drives its own selection). */
+    suspend fun deleteRemoteSession(id: String): Result<Unit> = withContext(worker) {
+        val existed = id in createdSnapshot()
+        val r = if (existed) client.api("DELETE", "/session/$id") else Result.success(JsonNull)
+        val failure = r.exceptionOrNull()
+        if (failure != null) return@withContext Result.failure(failure)
+        localConversations.remove(id)
+        lastServerList = lastServerList.filter { it.id != id }
+        synchronized(created) { created.remove(id) }
+        synchronized(modelSyncLock) {
+            pendingModelJobs.remove(id)?.cancel()
+            pendingModels.remove(id)
+            syncedModels.remove(id)
+        }
+        publishConversations()
+        Result.success(Unit)
+    }
+
+    /** Copies a remote session and returns the new chat's id (null when OpenCode did not report one); never changes the selection. */
+    suspend fun forkSession(id: String): Result<String?> {
+        val r = client.post("/session/$id/fork", buildJsonObject { })
+        val res = r.getOrNull()
+        if (r.isFailure || res == null) {
+            return Result.failure(r.exceptionOrNull() ?: IllegalStateException("Could not copy the chat"))
+        }
+        val newId = res.obj().o("data").str("id") ?: res.obj().str("id")
+        refreshSessions()
+        return Result.success(newId)
+    }
+
     override fun deleteConversation(id: String) {
         backendScope.launch {
-            val existed = id in createdSnapshot()
-            val r = if (existed) client.api("DELETE", "/session/$id") else Result.success(JsonNull)
+            val r = deleteRemoteSession(id)
             if (r.isFailure) {
                 _toasts.tryEmit("Could not delete the chat: ${r.exceptionOrNull()?.message}")
                 return@launch
-            }
-            backendScope.launch(worker) {
-                localConversations.remove(id)
-                lastServerList = lastServerList.filter { it.id != id }
-                synchronized(created) { created.remove(id) }
-                synchronized(modelSyncLock) {
-                    pendingModelJobs.remove(id)?.cancel()
-                    pendingModels.remove(id)
-                    syncedModels.remove(id)
-                }
-                publishConversations()
             }
             if (store.currentConversation.value?.id == id) startNewChat()
         }
@@ -1208,12 +1228,8 @@ class OpenCodeChatBackend(
 
     override fun forkConversation(id: String) {
         backendScope.launch {
-            client.post("/session/$id/fork", buildJsonObject { })
-                .onSuccess { res ->
-                    val newId = res.obj().o("data").str("id") ?: res.obj().str("id")
-                    refreshSessions()
-                    if (newId != null) selectConversation(newId)
-                }
+            forkSession(id)
+                .onSuccess { newId -> if (newId != null) selectConversation(newId) }
                 .onFailure { _toasts.tryEmit("Could not copy the chat: ${it.message}") }
         }
     }
@@ -1231,8 +1247,8 @@ class OpenCodeChatBackend(
         val prompts = transcript.userPrompts()
         if (prompts.size != 1 || !titleChecked.add(sessionId)) return
         val raw = prompts.first()
-        val typed = ai.antigem.data.remote.PromptExpansion.cleanTitle(raw).trim()
-        val files = ai.antigem.data.files.AttachedFiles.parse(raw).map { it.path.substringAfterLast('/') }
+        val typed = PromptText.cleanTitle(raw).trim()
+        val files = AttachedFileBlocks.parse(raw).map { it.path.substringAfterLast('/') }
         val subject = listOfNotNull(
             typed.takeIf { it.isNotBlank() },
             files.takeIf { it.isNotEmpty() }?.let { "Attached files: " + it.joinToString(", ") }
@@ -1251,11 +1267,11 @@ class OpenCodeChatBackend(
                     "First message:\n$subject")
                 model?.let { put("model", it) }
             }).getOrNull().obj().o("data").str("text") ?: return@launch
-            val title = ai.antigem.data.remote.PromptExpansion.cleanTitle(text).lines().firstOrNull { it.isNotBlank() }
+            val title = PromptText.cleanTitle(text).lines().firstOrNull { it.isNotBlank() }
                 ?.trim()?.trim('"', '\'', '`')?.removeSuffix(".")?.take(60)?.takeIf { it.isNotBlank() } ?: return@launch
             client.api("PATCH", "/session/$sessionId", buildJsonObject { put("title", title) })
                 .onSuccess { backendScope.launch(worker) { applyTitle(sessionId, title) } }
-                .onFailure { Log.w(TAG, "could not save the title of $sessionId: ${it.message}") }
+                .onFailure { host.logWarn(TAG, "could not save the title of $sessionId: ${it.message}") }
         }
     }
 
@@ -1306,7 +1322,7 @@ class OpenCodeChatBackend(
             // A page may split a reply. Carry the partial exchange to the next older page.
             val end = if (tailOnly || next == null) items.size else items.indexOfLast { it.str("type") == "user" } + 1
             if (end > 0) {
-                val t = OpenCodeTranscript(id)
+                val t = OpenCodeTranscript(id, host)
                 t.loadHistory(items.subList(0, end), active = false)
                 if (consume(t.toChatMessages(id))) return
                 items.subList(0, end).clear()
@@ -1337,7 +1353,7 @@ class OpenCodeChatBackend(
             if (page.isEmpty() || next.isNullOrBlank() || ++pages >= 10) break
             body = client.get("/session/$id/message?limit=200&cursor=${java.net.URLEncoder.encode(next, "UTF-8")}").getOrThrow().obj()
         }
-        val t = OpenCodeTranscript(id)
+        val t = OpenCodeTranscript(id, host)
         t.loadHistory(items, active = false)
         return t.toChatMessages(id)
     }
@@ -1657,7 +1673,7 @@ class OpenCodeChatBackend(
         return committed.isSuccess
     }
 
-    private suspend fun withContextMain(block: () -> Unit) = kotlinx.coroutines.withContext(Dispatchers.Main) { block() }
+    private suspend fun withContextMain(block: () -> Unit) = withContext(mainDispatcher) { block() }
 
     // ------------------------------------------------------------------ events
 
@@ -1705,7 +1721,7 @@ class OpenCodeChatBackend(
                     if (running.remove(it)) publishConversations()
                 }
             "session.renamed" -> {
-                val title = d.str("title")?.let { ai.antigem.data.remote.PromptExpansion.cleanTitle(it) }?.takeIf { it.isNotBlank() }
+                val title = d.str("title")?.let { PromptText.cleanTitle(it) }?.takeIf { it.isNotBlank() }
                 if (sid != null && title != null) applyTitle(sid, title)
             }
         }
@@ -1782,7 +1798,12 @@ class OpenCodeChatBackend(
 
     private fun emitNow() {
         val id = attachedId ?: return
-        val messages = ai.antigem.ui.chat.ChatPerf.emit { transcript.toChatMessages(id) }
+        val messages = if (!host.perfEnabled) transcript.toChatMessages(id) else {
+            val started = System.nanoTime()
+            val emitted = transcript.toChatMessages(id)
+            host.perfEmitted(System.nanoTime() - started, emitted.size)
+            emitted
+        }
         if (store.currentConversation.value?.id != id) return
         _messages.value = messages
         _pendingPermissions.value = transcript.pendingPermissions.values.toList()
@@ -1809,7 +1830,7 @@ class OpenCodeChatBackend(
     }
 
     private fun defaultWorkspaceUri(): String {
-        val path = ai.antigem.data.daemon.IdeDaemonManager.activeProject.value?.path.orEmpty()
+        val path = host.defaultWorkspacePath().orEmpty()
         return if (path.isBlank()) "" else if (path.startsWith("file://")) path else "file://$path"
     }
 
@@ -1887,8 +1908,8 @@ class OpenCodeChatBackend(
             }
             val plan = agent == "plan"
             return when (mode) {
-                OpenCodePreferences.MODE_AUTO -> JsonArray(listOfNotNull(rule("*", "allow"), if (plan) rule("edit", "deny") else null))
-                OpenCodePreferences.MODE_ASK -> JsonArray(listOfNotNull(
+                OpenCodeSettings.MODE_AUTO -> JsonArray(listOfNotNull(rule("*", "allow"), if (plan) rule("edit", "deny") else null))
+                OpenCodeSettings.MODE_ASK -> JsonArray(listOfNotNull(
                     rule("shell", "ask"),
                     if (plan) null else rule("edit", "ask"),
                     rule("webfetch", "ask"),

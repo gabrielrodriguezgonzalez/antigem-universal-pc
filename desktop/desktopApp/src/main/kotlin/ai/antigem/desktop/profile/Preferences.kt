@@ -1,6 +1,7 @@
 package ai.antigem.desktop.profile
 
 import ai.antigem.data.agent.codex.CodexPolicy
+import ai.antigem.data.agent.opencode.OpenCodeSettings
 import ai.antigem.domain.model.AgentKind
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -56,6 +57,23 @@ internal data class CodexSessionPrefs(
 ) {
     init {
         require(permissionMode in CodexPolicy.MODES)
+    }
+}
+
+@Serializable
+internal data class OpenCodeSessionPrefs(
+    val model: String = "",
+    val agent: String = "build",
+    val permissionMode: String = OpenCodeSettings.MODE_ASK,
+    val hiddenModels: Set<String> = emptySet(),
+    val hiddenProviders: Set<String> = emptySet(),
+    val pickerProvider: String = "",
+    val responseTimeoutSec: Int = OpenCodeSettings.DEFAULT_RESPONSE_TIMEOUT_SEC,
+    val variants: Map<String, String> = emptyMap(),
+) {
+    init {
+        require(permissionMode in OpenCodeSettings.MODES)
+        require(responseTimeoutSec >= 0)
     }
 }
 
@@ -167,6 +185,19 @@ internal class Preferences(
             }
         },
     ) { _, next -> next.permissionMode in CodexPolicy.MODES }
+
+    fun openCode(owner: SessionOwner) = PreferenceFile(
+        roots.session(owner).config.resolve("opencode.prefs"),
+        owner.key, OpenCodeSessionPrefs.serializer(), replace,
+        beforeWrite = {
+            when (val active = profile(owner.host.reference()).read()) {
+                is Access.Problem -> active
+                is Access.Ready -> if (active.value.preferences.owner != owner.host) Access.Problem.STALE else null
+            }
+        },
+    ) { _, next ->
+        next.permissionMode in OpenCodeSettings.MODES && next.responseTimeoutSec >= 0
+    }
 }
 
 /** No open writers between edits. Read and compare revisions under the same stable sidecar lock. */

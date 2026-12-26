@@ -99,6 +99,8 @@ internal fun DesktopShell(
 ) {
     val workspaceState by controller.state.collectAsState()
     val codexSnapshot by controller.codex.state.collectAsState()
+    val openCodeSnapshot by controller.openCode.state.collectAsState()
+    val active = activeChat(codexSnapshot, openCodeSnapshot, controller.codex, controller.openCode)
     val pinnedIds by nav.pinnedStore.ids.collectAsState()
     val surface = MaterialTheme.colorScheme.surface
     val colors = MaterialTheme.colorScheme
@@ -116,16 +118,16 @@ internal fun DesktopShell(
         nav.bindProfile(activeProfileRef)
     }
 
-    // Keep navigation's active workspace key and queued deep links synced with the live Codex session.
-    LaunchedEffect(codexSnapshot.sessionReady, codexSnapshot.selectedWorkspace?.path) {
-        nav.syncWorkspaceFromSession(codexSnapshot.selectedWorkspace)
+    // Keep navigation's active workspace key and queued deep links synced with the active session.
+    LaunchedEffect(active.sessionReady, active.selectedWorkspace?.path) {
+        nav.syncWorkspaceFromSession(active.selectedWorkspace)
         nav.flushPendingDeepLinks()
     }
 
     // Restore composer focus when closing compact drawer or returning to chat from Settings.
     LaunchedEffect(nav.focusChatRequest) {
         if (nav.focusChatRequest > 0 && !nav.isSettingsOpen) {
-            controller.codex.state.value.input?.let { it.focusRequest++ }
+            active.input?.let { it.focusRequest++ }
         }
     }
 
@@ -134,22 +136,23 @@ internal fun DesktopShell(
         movableContentOf { isVisible: Boolean ->
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
+            val ocs by controller.openCode.state.collectAsState()
+            val current = activeChat(cs, ocs, controller.codex, controller.openCode)
             DesktopHistorySidebar(
                 nav = nav,
                 workspaceState = ws,
-                codexSnapshot = cs,
-                codex = controller.codex,
+                chatHistory = current.history,
                 parent = parent,
                 isOpen = isVisible,
                 onConversationSelected = { id ->
                     if (nav.isSettingsOpen) nav.back(nav.visitId)
                     nav.closeCompactDrawer()
-                    controller.codex.selectConversation(id)
+                    current.selectConversation(id)
                 },
                 onNewChat = {
                     if (nav.isSettingsOpen) nav.back(nav.visitId)
                     nav.closeCompactDrawer()
-                    controller.codex.newChat()
+                    current.newChat()
                 },
                 onOpenSettings = {
                     nav.openSettings(DesktopNavigationController.SETTINGS_MAIN, fromDrawer = true)
@@ -173,6 +176,8 @@ internal fun DesktopShell(
         movableContentOf {
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
+            val ocs by controller.openCode.state.collectAsState()
+            val currentChat = activeChat(cs, ocs, controller.codex, controller.openCode)
             val currentRestored = latestRestored.value
             val currentAppearance = latestAppearance.value
             val currentOnAppearanceChange = latestOnAppearanceChange.value
@@ -205,8 +210,18 @@ internal fun DesktopShell(
                         nav.closeSettings(id)
                         val project = Project(name, path)
                         nav.requestWorkspaceSwitch(project)
-                        if (!controller.codex.state.value.open) controller.openCodex(project)
+                        if (!controller.openCode.state.value.open) controller.openOpenCode(project)
+                        else controller.openCode.selectWorkspace(project)
                     },
+                )
+            } else if (ws.attached && ws.peer == null && ocs.open) {
+                OpenCodeChatPane(
+                    controller = controller.openCode,
+                    parent = parent,
+                    onSelectWorkspace = { project -> nav.requestWorkspaceSwitch(project) },
+                    showPromptsDialog = showPromptsDialog,
+                    onDismissPromptsDialog = { showPromptsDialog = false },
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else if (ws.attached && ws.peer == null && cs.open) {
                 CodexChatPane(
@@ -231,6 +246,9 @@ internal fun DesktopShell(
                             openCode = openCode,
                             bridgeState = currentBridgeState,
                             onRetryBridge = currentRetryBridge,
+                            onOpenChat = if (ws.attached && ws.peer == null) {
+                                { controller.openOpenCode() }
+                            } else null,
                         )
                         GitHubCard(
                             github = github,
@@ -250,9 +268,10 @@ internal fun DesktopShell(
                             },
                             showStatusPanel = true,
                             onOpenCodex = { controller.openCodex() },
+                            onOpenOpenCode = { controller.openOpenCode() },
                             onRequestDisconnect = {
                                 nav.requestGuardedAction(T.disconnect) { discard ->
-                                    if (discard) controller.codex.discardCurrentDraft()
+                                    if (discard) currentChat.discardCurrentDraft()
                                     controller.disconnect()
                                 }
                             },
@@ -267,6 +286,7 @@ internal fun DesktopShell(
         movableContentOf {
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
+            val ocs by controller.openCode.state.collectAsState()
             Column(
                 Modifier
                     .fillMaxSize()
@@ -293,6 +313,9 @@ internal fun DesktopShell(
                         check = controller::check,
                         openCodex = if (ws.peer == null && DesktopCodexRegistration.enabled && !cs.open) {
                             { controller.openCodex() }
+                        } else null,
+                        openOpenCode = if (ws.peer == null && !ocs.open) {
+                            { controller.openOpenCode() }
                         } else null,
                     )
                 } else {
@@ -363,7 +386,8 @@ internal fun DesktopShell(
                                     )
                                 }
                                 AgentLogo(
-                                    if (codexSnapshot.sessionReady) AgentKind.CODEX else AgentKind.AGY,
+                                    if (openCodeSnapshot.sessionReady) AgentKind.OPENCODE
+                                    else if (codexSnapshot.sessionReady) AgentKind.CODEX else AgentKind.AGY,
                                     Modifier.size(20.dp),
                                     background = surface,
                                 )
@@ -373,7 +397,7 @@ internal fun DesktopShell(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 val headerTitle = when {
                                     nav.isSettingsOpen -> L.desktopNav.settingsTitle
-                                    codexSnapshot.currentConversation != null -> codexSnapshot.currentConversation!!.title
+                                    active.currentConversation != null -> active.currentConversation!!.title
                                     else -> L.settings.shell.antigem
                                 }
                                 Text(
@@ -392,10 +416,10 @@ internal fun DesktopShell(
                                     AgentStatusDot(
                                         colors = workspaceState.statusColors(),
                                         size = 8.dp,
-                                        pulsing = workspaceState.loading || workspaceState.hub == HubState.STARTING || codexSnapshot.isStreaming,
+                                        pulsing = workspaceState.loading || workspaceState.hub == HubState.STARTING || active.isStreaming,
                                     )
                                     val sub = when {
-                                        codexSnapshot.selectedWorkspace != null -> codexSnapshot.selectedWorkspace!!.name
+                                        active.selectedWorkspace != null -> active.selectedWorkspace!!.name
                                         workspaceState.attached && workspaceState.peer != null -> T.peer
                                         workspaceState.attached -> T.local
                                         workspaceState.loading -> T.loading
@@ -416,7 +440,7 @@ internal fun DesktopShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (!nav.isSettingsOpen && codexSnapshot.currentConversation != null && codexSnapshot.messages.isNotEmpty()) {
+                                if (!nav.isSettingsOpen && active.currentConversation != null && active.messages.isNotEmpty()) {
                                     IconButton(
                                         onClick = { showPromptsDialog = true },
                                         modifier = Modifier.size(36.dp).testTag("header-prompts-button"),
@@ -429,27 +453,27 @@ internal fun DesktopShell(
                                         )
                                     }
                                 }
-                                if (!nav.isSettingsOpen && codexSnapshot.sessionReady) {
+                                if (!nav.isSettingsOpen && active.sessionReady) {
                                     HeaderChatMoreButton(
-                                        conversation = codexSnapshot.currentConversation,
-                                        isPinned = codexSnapshot.currentConversation?.id?.let { it in pinnedIds } == true,
-                                        canFork = codexSnapshot.messages.isNotEmpty() &&
-                                            codexSnapshot.editor?.local == null &&
-                                            !codexSnapshot.isStreaming &&
-                                            codexSnapshot.queueView == null &&
-                                            codexSnapshot.currentConversation?.readOnly == false,
-                                        onNewChat = controller.codex::newChat,
+                                        conversation = active.currentConversation,
+                                        isPinned = active.currentConversation?.id?.let { it in pinnedIds } == true,
+                                        canFork = active.messages.isNotEmpty() &&
+                                            active.editor?.local == null &&
+                                            !active.isStreaming &&
+                                            active.queueView == null &&
+                                            active.currentConversation?.readOnly == false,
+                                        onNewChat = active::newChat,
                                         onTogglePin = { conv ->
                                             nav.pinnedStore.setPinned(conv.id, conv.id !in pinnedIds)
                                         },
                                         onRename = { headerRenameTarget = it },
-                                        onFork = { controller.codex.fork(codexSnapshot) },
+                                        onFork = active::forkCurrent,
                                         onToggleArchive = { conv ->
-                                            controller.codex.setArchived(conv.id, !conv.archived)
+                                            active.setArchived(conv.id, !conv.archived)
                                         },
                                         onExportMarkdown = { conv ->
                                             val md = DesktopConversationExporter.exportMarkdown(
-                                                conv.title, conv.id, codexSnapshot.messages,
+                                                conv.title, conv.id, active.messages,
                                             )
                                             selectionHost.copyText(conv.title, md)
                                         },
@@ -475,7 +499,7 @@ internal fun DesktopShell(
                                 AppearanceMenuButton(appearance, onAppearanceChange, backdrop = bandBackdrop)
                                 TextButton(onClick = {
                                     nav.requestGuardedAction(T.quit) { discard ->
-                                        if (discard) controller.codex.discardCurrentDraft()
+                                        if (discard) active.discardCurrentDraft()
                                         quit()
                                     }
                                 }) { Text(T.quit) }
@@ -599,7 +623,7 @@ internal fun DesktopShell(
             conversation = target,
             onDismiss = { headerRenameTarget = null },
             onSave = { title ->
-                controller.codex.renameConversation(target.id, title)
+                active.renameConversation(target.id, title)
                 headerRenameTarget = null
             },
         )
@@ -612,7 +636,7 @@ internal fun DesktopShell(
                 val id = target.id
                 headerDeleteTarget = null
                 nav.pinnedStore.setPinned(id, false)
-                controller.codex.deleteConversation(id)
+                active.deleteConversation(id)
             },
         )
     }

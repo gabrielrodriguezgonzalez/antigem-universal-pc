@@ -6,74 +6,74 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** OpenCode choices the app remembers: the model for new chats, the agent (build / plan) and the approval mode. */
-class OpenCodePreferences(context: Context) {
+class OpenCodePreferences(context: Context) : OpenCodeSettings {
     private val prefs = context.applicationContext.getSharedPreferences("opencode_prefs", Context.MODE_PRIVATE)
 
     private val _model = MutableStateFlow(prefs.getString(KEY_MODEL, "").orEmpty())
     /** "provider/model" for new chats; blank = OpenCode's default. */
-    val model: StateFlow<String> = _model.asStateFlow()
+    override val model: StateFlow<String> = _model.asStateFlow()
 
     private val _agent = MutableStateFlow(prefs.getString(KEY_AGENT, "build") ?: "build")
-    val agent: StateFlow<String> = _agent.asStateFlow()
+    override val agent: StateFlow<String> = _agent.asStateFlow()
 
     private val _permissionMode = MutableStateFlow(prefs.getString(KEY_MODE, MODE_ASK) ?: MODE_ASK)
     /** [MODE_DEFAULT], [MODE_ASK] or [MODE_AUTO]. */
-    val permissionMode: StateFlow<String> = _permissionMode.asStateFlow()
+    override val permissionMode: StateFlow<String> = _permissionMode.asStateFlow()
 
     private val _hiddenModels = MutableStateFlow(prefs.getStringSet(KEY_HIDDEN_MODELS, null)?.toSet().orEmpty())
     /** "provider/model" ids turned off in Settings → OpenCode → Providers: left out of the model picker. */
-    val hiddenModels: StateFlow<Set<String>> = _hiddenModels.asStateFlow()
+    override val hiddenModels: StateFlow<Set<String>> = _hiddenModels.asStateFlow()
 
     private val _hiddenProviders = MutableStateFlow(prefs.getStringSet(KEY_HIDDEN_PROVIDERS, null)?.toSet().orEmpty())
     /** Provider ids turned off: none of their models are in the picker (each model keeps its own on/off). */
-    val hiddenProviders: StateFlow<Set<String>> = _hiddenProviders.asStateFlow()
+    override val hiddenProviders: StateFlow<Set<String>> = _hiddenProviders.asStateFlow()
 
     private val _responseTimeoutSec = MutableStateFlow(prefs.getInt(KEY_RESPONSE_TIMEOUT_SEC, DEFAULT_RESPONSE_TIMEOUT_SEC).coerceAtLeast(0))
     /** Watchdog silence limit while waiting for the model, in seconds; 0 = off (let OpenCode's own timeout decide). */
-    val responseTimeoutSec: StateFlow<Int> = _responseTimeoutSec.asStateFlow()
+    override val responseTimeoutSec: StateFlow<Int> = _responseTimeoutSec.asStateFlow()
 
-    fun setResponseTimeoutSec(seconds: Int) {
+    override fun setResponseTimeoutSec(seconds: Int) {
         val clean = seconds.coerceAtLeast(0)
         prefs.edit().putInt(KEY_RESPONSE_TIMEOUT_SEC, clean).apply()
         _responseTimeoutSec.value = clean
     }
 
-    fun setHiddenModels(ids: Set<String>) {
+    override fun setHiddenModels(ids: Set<String>) {
         prefs.edit().putStringSet(KEY_HIDDEN_MODELS, ids.toSet()).apply()
         _hiddenModels.value = ids.toSet()
     }
 
-    fun setHiddenProviders(ids: Set<String>) {
+    override fun setHiddenProviders(ids: Set<String>) {
         prefs.edit().putStringSet(KEY_HIDDEN_PROVIDERS, ids.toSet()).apply()
         _hiddenProviders.value = ids.toSet()
     }
 
-    fun setModel(id: String) {
+    override fun setModel(id: String) {
         prefs.edit().putString(KEY_MODEL, id).apply()
         _model.value = id
     }
 
-    fun setAgent(id: String) {
+    override fun setAgent(id: String) {
         prefs.edit().putString(KEY_AGENT, id).apply()
         _agent.value = id
     }
 
-    fun setPermissionMode(mode: String) {
+    override fun setPermissionMode(mode: String) {
         prefs.edit().putString(KEY_MODE, mode).apply()
         _permissionMode.value = mode
     }
 
     /** The provider chip last picked in the model picker (a provider id); blank = All. */
-    fun pickerProvider(): String = prefs.getString(KEY_PICKER_PROVIDER, "").orEmpty()
+    override fun pickerProvider(): String = prefs.getString(KEY_PICKER_PROVIDER, "").orEmpty()
 
-    fun setPickerProvider(id: String) {
+    override fun setPickerProvider(id: String) {
         prefs.edit().putString(KEY_PICKER_PROVIDER, id).apply()
     }
 
     /** The thinking level last picked for [modelId] (one of its OpenCode variants: "high", "none"…); null = its default. */
-    fun variantFor(modelId: String): String? = prefs.getString(KEY_VARIANT_PREFIX + modelId, null)
+    override fun variantFor(modelId: String): String? = prefs.getString(KEY_VARIANT_PREFIX + modelId, null)
 
-    fun setVariant(modelId: String, variant: String?) {
+    override fun setVariant(modelId: String, variant: String?) {
         if (modelId.isBlank()) return
         prefs.edit().apply {
             if (variant == null) remove(KEY_VARIANT_PREFIX + modelId) else putString(KEY_VARIANT_PREFIX + modelId, variant)
@@ -90,13 +90,13 @@ class OpenCodePreferences(context: Context) {
         private const val KEY_PICKER_PROVIDER = "picker_provider"
         private const val KEY_RESPONSE_TIMEOUT_SEC = "response_timeout_sec"
 
-        const val DEFAULT_RESPONSE_TIMEOUT_SEC = 90
+        const val DEFAULT_RESPONSE_TIMEOUT_SEC = OpenCodeSettings.DEFAULT_RESPONSE_TIMEOUT_SEC
 
         /** OpenCode's own rules (its config and the agent's; most tools run without asking). */
-        const val MODE_DEFAULT = "default"
+        const val MODE_DEFAULT = OpenCodeSettings.MODE_DEFAULT
         /** Ask before commands, file edits and web access; reading the project is allowed. */
-        const val MODE_ASK = "ask"
+        const val MODE_ASK = OpenCodeSettings.MODE_ASK
         /** Allow everything without asking. */
-        const val MODE_AUTO = "auto"
+        const val MODE_AUTO = OpenCodeSettings.MODE_AUTO
     }
 }

@@ -159,8 +159,8 @@ object JarvisTasks {
      * A backend for one OpenCode task chat. It never changes the user's OpenCode defaults, and OpenCode's question form
      * is denied: nobody sees a task's chat, so the agent asks in its reply instead (Jarvis reads that out).
      */
-    private fun newOpenCodeBackend() = ai.antigem.data.agent.opencode.OpenCodeChatBackend(
-        app, scope, ChatSessionStore(), vm.openCodePrefs, ai.antigem.data.agent.opencode.OpenCodeBridgeClient(),
+    private fun newOpenCodeBackend() = ai.antigem.data.agent.opencode.androidOpenCodeBackend(
+        app, scope, ChatSessionStore(), vm.openCodePrefs,
         rememberChoices = false,
         extraRules = listOf(kotlinx.serialization.json.buildJsonObject {
             put("action", kotlinx.serialization.json.JsonPrimitive("question"))

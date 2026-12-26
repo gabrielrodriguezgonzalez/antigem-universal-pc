@@ -1,6 +1,7 @@
 package ai.antigem.desktop.transport
 
 import ai.antigem.data.agent.codex.CodexBridgeTransport
+import ai.antigem.data.agent.opencode.OpenCodeBridgeTransport
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.remote.core.BridgeProtocol
 import ai.antigem.data.remote.core.TransportPolicy
@@ -180,6 +181,21 @@ internal class BridgeGeneration(
                 if (!lifetime.isActive) socket.cancel()
                 return socket
             }
+        }
+    }
+
+    /** Pinned, credentialed OpenCode client transport bound strictly to this generation's lifetime. */
+    internal fun openCodeTransport(): OpenCodeBridgeTransport {
+        val watchAuth = Interceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (response.code == 401 || response.code == 403) rejected.complete(Fault.UNAUTHORIZED)
+            response
+        }
+        val http = client.newBuilder().addInterceptor(watchAuth).build()
+        val base = route.bridge.toString().trimEnd('/')
+        return object : OpenCodeBridgeTransport {
+            override val httpClient: OkHttpClient = http
+            override fun baseHttpUrl(): String = base
         }
     }
 

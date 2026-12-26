@@ -54,7 +54,10 @@ kotlin {
             "AgentChatBackend.kt", "ChatSessionStore.kt", "PromptText.kt",
             "HiddenChats.kt", "PinnedChatsStore.kt", "TeamModels.kt",
             "queue/QueueFiles.kt", "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
-            "opencode/JsonHelpers.kt", "claude/BridgeUnreachable.kt",
+            "opencode/JsonHelpers.kt", "opencode/OpenCodeBridgeClient.kt", "opencode/OpenCodeBridgeTransport.kt",
+            "opencode/OpenCodeChatBackend.kt", "opencode/OpenCodeTranscript.kt", "opencode/OpenCodeSettings.kt",
+            "opencode/OpenCodeBackendHost.kt", "opencode/OpenCodeAuth.kt", "opencode/OpenCodeWebLink.kt",
+            "claude/BridgeUnreachable.kt",
             "codex/CodexBridgeClient.kt", "codex/CodexChatBackend.kt", "codex/CodexProviders.kt",
             "codex/CodexSettings.kt", "codex/CodexTranscript.kt",
             "MemoryPage.kt", "SlashCommandItem.kt", "AgentUninstallInfo.kt",
@@ -176,7 +179,7 @@ compose.desktop {
             // Other formats stay listed so local macOS/Linux desktop development keeps working.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "AntiGem"
-            packageVersion = "1.0.4"
+            packageVersion = "1.0.5"
             description = "AntiGem Universal PC"
             vendor = "AntiGem"
             licenseFile.set(rootProject.file("../LICENSE"))
@@ -195,7 +198,7 @@ compose.desktop {
                 menuGroup = "AntiGem"
                 // Stable across releases so the installer upgrades an existing installation in place.
                 upgradeUuid = "da72d0a0-bee6-4012-946e-c6dac5e0b869"
-                exePackageVersion = "1.0.4"
+                exePackageVersion = "1.0.5"
             }
         }
     }

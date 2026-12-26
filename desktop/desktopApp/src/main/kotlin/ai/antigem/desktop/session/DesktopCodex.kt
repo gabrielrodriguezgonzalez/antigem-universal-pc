@@ -298,6 +298,13 @@ internal class DesktopCodexController(
         if (commands == null) closeCodex() else enqueue { _, _ -> closeCodex() }
     }
 
+    /** Hide the pane while switching agents, keeping the existing session alive in the background. */
+    fun hidePanel() {
+        if (!mutable.value.open) return
+        if (mutable.value.probing) runJob?.cancel()
+        mutable.value = mutable.value.copy(open = false)
+    }
+
     fun closeCodex() {
         stopCurrent()
         mutable.value = DesktopCodexSnapshot()

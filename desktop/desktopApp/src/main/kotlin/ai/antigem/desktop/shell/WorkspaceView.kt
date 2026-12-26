@@ -139,6 +139,7 @@ internal fun ConnectionsWorkbench(
     selected: (ProfileRef, EndpointId) -> Unit,
     showStatusPanel: Boolean = true,
     onOpenCodex: (() -> Unit)? = null,
+    onOpenOpenCode: (() -> Unit)? = null,
     onRequestDisconnect: (() -> Unit)? = null,
 ) {
     val state by controller.state.collectAsState()
@@ -340,6 +341,9 @@ internal fun ConnectionsWorkbench(
                 openCodex = if (state.peer == null && DesktopCodexRegistration.enabled) {
                     onOpenCodex ?: { controller.openCodex() }
                 } else null,
+                openOpenCode = if (state.peer == null) {
+                    onOpenOpenCode ?: { controller.openOpenCode() }
+                } else null,
             )
         }
     }
@@ -358,6 +362,7 @@ internal fun WorkspaceStatusPanel(
     state: WorkspaceState,
     check: (AgentKind?) -> Unit,
     openCodex: (() -> Unit)? = null,
+    openOpenCode: (() -> Unit)? = null,
 ) {
     val linked = state.peer != null
     val idle = !state.listing && state.checking == null
@@ -415,6 +420,9 @@ internal fun WorkspaceStatusPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (kind == AgentKind.CODEX && openCodex != null) {
                         Button(onClick = openCodex) { Text(L.desktopCodex.open) }
+                    }
+                    if (kind == AgentKind.OPENCODE && openOpenCode != null) {
+                        Button(onClick = openOpenCode) { Text(L.desktopOpenCode.open) }
                     }
                     OutlinedButton(onClick = { check(kind) }, enabled = idle) { Text(T.check) }
                 }

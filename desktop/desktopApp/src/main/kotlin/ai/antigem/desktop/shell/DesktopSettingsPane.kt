@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.codex.CodexPolicy
+import ai.antigem.data.agent.opencode.OpenCodeSettings
 import ai.antigem.desktop.DesktopLanguage
 import ai.antigem.desktop.GitHubProvisioner
 import ai.antigem.desktop.LocalBridgeState
@@ -211,7 +212,7 @@ internal fun DesktopSettingsPane(
                         }
 
                         DesktopNavigationController.SETTINGS_OPENCODE -> {
-                            OpenCodeCard(openCode = openCode, bridgeState = bridgeState, onRetryBridge = onRetryBridge)
+                            DesktopOpenCodeSettingsContent(workspace, openCode, bridgeState, onRetryBridge)
                         }
 
                         DesktopNavigationController.SETTINGS_GITHUB -> {
@@ -410,6 +411,93 @@ private fun DesktopLanguageSettingsContent() {
                         if (choice.nativeName != choice.englishName) {
                             Text(choice.englishName, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopOpenCodeSettingsContent(
+    workspace: WorkspaceController,
+    openCode: OpenCodeProvisioner?,
+    bridgeState: LocalBridgeState?,
+    onRetryBridge: (() -> Unit)?,
+) {
+    val snap by workspace.openCode.state.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    OpenCodeCard(openCode = openCode, bridgeState = bridgeState, onRetryBridge = onRetryBridge)
+    SettingsCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(L.opencode.settings.opencodeCli, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                snap.openCodeState.label + (snap.status?.version?.let { " · $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            if (!snap.sessionReady) {
+                Text(L.desktopNav.attachToBrowse, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                OutlinedButton(onClick = workspace.openCode::retryConnections) { Text(L.desktopAttach.retry) }
+            } else {
+                Text(L.desktopOpenCode.permissions, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OpenCodeSettings.MODES.forEach { mode ->
+                        FilterChip(
+                            selected = snap.permissionMode == mode,
+                            onClick = { workspace.openCode.setPermissionMode(mode) },
+                            label = { Text(openCodeModeLabel(mode)) },
+                        )
+                    }
+                }
+                if (snap.agents.isNotEmpty()) {
+                    Text(L.opencode.chatUi.agent, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        snap.agents.forEach { agent ->
+                            FilterChip(
+                                selected = snap.agent == agent.id,
+                                onClick = { workspace.openCode.selectAgent(agent.id) },
+                                label = { Text(agent.name.ifBlank { agent.id }.replaceFirstChar { it.uppercase() }) },
+                            )
+                        }
+                    }
+                }
+                if (snap.allModels.isNotEmpty()) {
+                    Text(L.desktopOpenCode.models, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    snap.allModels.take(40).forEach { model ->
+                        SettingsSwitchRow(
+                            label = model.displayName + (model.baseName.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            checked = !snap.hiddenModels.contains(model.id),
+                        ) { enabled ->
+                            workspace.openCode.setModelEnabled(model.id, enabled)
+                        }
+                        if (!snap.hiddenModels.contains(model.id)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = snap.selectedModelId == model.id,
+                                    onClick = { workspace.openCode.selectModel(model.id) },
+                                    label = { Text(L.desktopOpenCode.useModel) },
+                                )
+                            }
+                        }
+                    }
+                }
+                snap.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { workspace.openCode.refreshModels() },
+                        enabled = !snap.isRefreshingModels,
+                    ) { Text(if (snap.isRefreshingModels) L.common.loading else L.desktopCodex.refresh) }
+                    OutlinedButton(onClick = workspace.openCode::retryConnections) { Text(L.desktopAttach.retry) }
+                }
+                snap.cliJob?.let { job ->
+                    Text(
+                        job.kind.ifBlank { L.opencode.settings.opencodeCli } + if (job.running) " · " + L.common.loading else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    if (job.running) {
+                        OutlinedButton(onClick = workspace.openCode::refreshCliJob) { Text(L.desktopCodex.refresh) }
                     }
                 }
             }

@@ -16,7 +16,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 1.1 | Selector de idioma al primer arranque y en Ajustes (Español/English), español integrado, acceso directo al escritorio, versión 1.0.1 | ✅ (compilado en Actions) |
 | 2 | Bridge Go integrado en el `.exe`, arranque y conexión automáticos, OpenCode descargado/instalado e iniciado vía bridge (`@opencode/cli-windows-x64`) | ✅ (compilado en Actions) |
 | 3 | Login PAT (Credential Manager) → `git`/`gh` portátiles → clonar/sincronizar repositorios | ✅ (1.0.4, compilado en Actions) |
-| 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ⏳ |
+| 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ✅ (1.0.5, compilado en Actions) |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
 
@@ -100,13 +100,26 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
    El archivo `github.json` solo guarda metadatos públicos de la cuenta (login, nombre, avatar, contadores,
    scopes), nunca el token.
 
+## Fase 4: chat con OpenCode
+
+1. Al conectarse al bridge (tras la instalación automática de OpenCode de la Fase 2), la pantalla principal
+   abre directamente el chat de OpenCode. La tarjeta **Abrir OpenCode** y **Ajustes → OpenCode CLI** permiten
+   volver a abrirlo; Codex sigue accesible desde el panel de conexiones.
+2. La barra superior del chat permite elegir workspace (incluidos los repos clonados en la Fase 3), modelo,
+   agente (`build`/`plan`), modo de permisos (_ask_, _auto_, reglas de OpenCode) y nivel de esfuerzo/pensamiento.
+3. Las respuestas llegan en streaming; los permisos y formularios de herramientas se aprueban o rechazan en
+   el propio chat, y los mensajes se pueden encolar, editar, reintentar, bifurcar o exportar a Markdown.
+4. El historial lateral agrupa conversaciones y borradores por perfil, con búsqueda, filtros, fijado,
+   archivo, renombrado y eliminación. Las preferencias (modelo, agente, permisos, modelos ocultos) se guardan
+   en `%LOCALAPPDATA%\AntiGem\config`.
+
 ## Estructura añadida respecto al fork
 
 - `.github/workflows/build-windows.yml` — compilación y publicación del `.exe`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.4; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.5; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
@@ -123,6 +136,13 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
   pantalla principal y página completa en Ajustes → GitHub (cuenta, herramientas, identidad, repositorios).
 - `agy_ide_bridge/pkg/github/` — credencial de Windows, helper `git-credential`, instalación segura de
   MinGit/`gh`, configuración de git/`gh` y endpoints `/api/github/*`.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/session/DesktopOpenCode.kt` — sesión, controlador e
+  historial de OpenCode en el escritorio.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodeView.kt` — vista de chat de OpenCode.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/DesktopActiveChat.kt` — adaptador común de
+  chat e historial para OpenCode y Codex.
+- `app/src/main/java/ai/antigem/data/agent/opencode/` — contratos neutrales compartidos con Android
+  (`OpenCodeSettings`, `OpenCodeBackendHost`, `OpenCodeBridgeTransport`, `OpenCodeChatBackend`).
 - `agy_ide_bridge/pkg/opencode/` y `pkg/handlers/debug_uid_*.go` — soporte Windows del CLI de OpenCode.
 - `scripts/make_windows_icon.py` — regenerador del icono.
 

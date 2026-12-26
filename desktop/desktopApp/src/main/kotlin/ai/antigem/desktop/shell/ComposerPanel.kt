@@ -43,7 +43,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
-private suspend fun mentionPaths(context: DesktopMediaContext, query: String): List<String> {
+internal suspend fun mentionPaths(context: DesktopMediaContext, query: String): List<String> {
     val root = context.workspaceUri?.removePrefix("file://")?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return emptyList()
     val client = context.bridgeHttpClient ?: return emptyList()
     val base = context.bridgeBaseUrl ?: return emptyList()

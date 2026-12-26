@@ -320,7 +320,7 @@ internal fun CodexChatPane(
 }
 
 @Composable
-private fun DesktopPromptsDialog(
+internal fun DesktopPromptsDialog(
     messages: List<ChatMessage>,
     onJump: (String) -> Unit,
     onDismiss: () -> Unit,

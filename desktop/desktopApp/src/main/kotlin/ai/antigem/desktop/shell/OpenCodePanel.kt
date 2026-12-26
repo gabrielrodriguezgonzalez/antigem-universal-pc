@@ -39,6 +39,7 @@ internal fun OpenCodeCard(
     bridgeState: LocalBridgeState?,
     modifier: Modifier = Modifier,
     onRetryBridge: (() -> Unit)? = null,
+    onOpenChat: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val fallback = remember { MutableStateFlow<OpenCodeState>(OpenCodeState.Idle) }
@@ -135,6 +136,9 @@ internal fun OpenCodeCard(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (current.running) {
+                            if (onOpenChat != null) {
+                                Button(onClick = onOpenChat) { Text(L.desktopOpenCode.open) }
+                            }
                             OutlinedButton(onClick = { openCode?.restartServer() }, enabled = openCode != null) {
                                 Text(L.opencode.settings.restartOpencode)
                             }

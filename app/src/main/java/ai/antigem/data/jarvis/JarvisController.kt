@@ -159,8 +159,8 @@ object JarvisController {
     }
     /** Backend of the Jarvis chat (OpenCode). It never changes the user's OpenCode defaults, and has no question forms. */
     val jarvisOpenCode: ai.antigem.data.agent.opencode.OpenCodeChatBackend by lazy {
-        ai.antigem.data.agent.opencode.OpenCodeChatBackend(
-            app, scope, ChatSessionStore(), vm.openCodePrefs, ai.antigem.data.agent.opencode.OpenCodeBridgeClient(),
+        ai.antigem.data.agent.opencode.androidOpenCodeBackend(
+            app, scope, ChatSessionStore(), vm.openCodePrefs,
             rememberChoices = false,
             // Jarvis asks through jarvis_ask: OpenCode's own question form would wait in a chat nobody looks at
             extraRules = listOf(kotlinx.serialization.json.buildJsonObject {

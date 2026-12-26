@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.opencode
 
+import ai.antigem.data.agent.AttachedFileBlocks
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.ChoiceOption
 import ai.antigem.domain.model.ChoiceQuestion
@@ -32,7 +33,10 @@ val OpenCodeJson = Json { ignoreUnknownKeys = true; explicitNulls = false; encod
  *
  * Not thread safe: the backend only touches it on its single worker.
  */
-class OpenCodeTranscript(var sessionId: String = "") {
+class OpenCodeTranscript(
+    var sessionId: String = "",
+    private val host: OpenCodeTranscriptHost = OpenCodeTranscriptHost.Default,
+) {
 
     class Part(val key: String, val kind: Kind) {
         enum class Kind { TEXT, REASONING, TOOL }
@@ -268,7 +272,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     )
                 }
                 // their data is kept as files: the message holds only the paths for the rest of the chat
-                msg.images = ai.antigem.data.media.InlineMediaStore.stored(images)
+                msg.images = host.stored(images)
                 msg.attachmentNames = files.filter { f -> !(f.str("mime").orEmpty().startsWith("image/") && !f.str("data").isNullOrBlank()) }
                     .mapNotNull { it.str("name") ?: it.str("uri")?.substringAfterLast('/') }
                 messages[id] = msg
@@ -309,7 +313,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             state.o("metadata").long("exit")?.let { p.exitCode = it.toInt() }
                             p.toolAnswers = answersOf(state.o("metadata"))
                             p.toolMeta = toolMetaOf(state.o("metadata"))
-                            p.toolImages = contentImages(state.a("content"), p.key)
+                            p.toolImages = contentImages(state.a("content"), p.key, host)
                             keepReadLines(p)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
                             p.waitedMs = co.o("time").long("ran")?.let { ran -> co.o("time").long("created")?.let { ran - it } }?.takeIf { it > 0 }
@@ -508,7 +512,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         d.o("metadata").long("exit")?.let { part.exitCode = it.toInt() }
                         answersOf(d.o("metadata"))?.let { part.toolAnswers = it }
                         toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
-                        contentImages(d.a("content"), part.key).takeIf { it.isNotEmpty() }?.let { part.toolImages = it }
+                        contentImages(d.a("content"), part.key, host).takeIf { it.isNotEmpty() }?.let { part.toolImages = it }
                         keepReadLines(part)
                         part.endedAt = System.currentTimeMillis()
                     }
@@ -805,7 +809,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     flush()
                     out.add(reuse(m.id, fingerprint(listOf(m))) {
                         // files sent by path are listed in the message's hidden text: shown as cards
-                        val (text, files) = ai.antigem.data.files.AttachedFiles.extract(m.text, m.id)
+                        val (text, files) = AttachedFileBlocks.extract(m.text, m.id, host::rawFileUrl)
                         ChatMessage(
                             id = m.id,
                             conversationId = conversationId,
@@ -1266,7 +1270,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             content.orEmpty().mapNotNull { c -> c.obj()?.takeIf { it.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
 
         /** The pictures of a tool result: its `file` items with an image type (a data uri, or a file / web address). */
-        fun contentImages(content: JsonArray?, idBase: String): List<ai.antigem.domain.model.ChatAttachment> =
+        fun contentImages(content: JsonArray?, idBase: String, host: OpenCodeTranscriptHost): List<ai.antigem.domain.model.ChatAttachment> =
             content.orEmpty().mapIndexedNotNull { i, c ->
                 val o = c.obj() ?: return@mapIndexedNotNull null
                 if (o.str("type") != "file") return@mapIndexedNotNull null
@@ -1276,7 +1280,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 val name = o.str("name")?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "image_${i + 1}"
                 val id = safeId("${idBase}_img_$i")
                 when {
-                    uri.startsWith("data:") && uri.contains(";base64,") -> ai.antigem.data.media.InlineMediaStore.stored(
+                    uri.startsWith("data:") && uri.contains(";base64,") -> host.stored(
                         ai.antigem.domain.model.ChatAttachment(
                             id = id, name = name, path = "", isImage = true, mimeType = mime, base64 = uri.substringAfter(";base64,")
                         )

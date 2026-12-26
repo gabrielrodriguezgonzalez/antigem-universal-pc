@@ -273,7 +273,7 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
     private fun newCodex() = androidCodexBackend(app, scope, ChatSessionStore(), vm.codexPrefs, androidCodexBridgeClient(),
         rememberChoices = false, skipQuestions = true).also { it.start() }
 
-    private fun newOpenCode() = OpenCodeChatBackend(app, scope, ChatSessionStore(), vm.openCodePrefs, OpenCodeBridgeClient(),
+    private fun newOpenCode() = ai.antigem.data.agent.opencode.androidOpenCodeBackend(app, scope, ChatSessionStore(), vm.openCodePrefs,
         rememberChoices = false,
         extraRules = listOf(buildJsonObject { put("action", "question"); put("resource", "*"); put("effect", "deny") })
     ).also { it.start() }
@@ -351,7 +351,7 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
             })
             put("deny", JsonArray(listOf(JsonPrimitive("${OPENCODE_SERVER}_*"))))
         }
-        val client = OpenCodeBridgeClient()
+        val client = ai.antigem.data.agent.opencode.androidOpenCodeBridgeClient()
         client.crew(change).getOrThrow()
         // The bridge already awaited the config reload. Only wait while the Teams MCP is reconnecting.
         // A missing live entry can mean OpenCode connects it on the first session.
@@ -367,7 +367,7 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
 
     /** Removes a session's hidden OpenCode agent (the session was deleted). */
     suspend fun removeOpenCodeAgent(sessionId: String) {
-        OpenCodeBridgeClient().crew(buildJsonObject { put("agents", buildJsonObject { put(openCodeAgentId(sessionId), JsonNull) }) })
+        ai.antigem.data.agent.opencode.androidOpenCodeBridgeClient().crew(buildJsonObject { put("agents", buildJsonObject { put(openCodeAgentId(sessionId), JsonNull) }) })
             .onFailure { Log.w(TAG, "remove OpenCode agent: ${it.message}") }
     }
 
