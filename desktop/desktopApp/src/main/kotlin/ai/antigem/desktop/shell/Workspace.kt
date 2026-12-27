@@ -1,5 +1,6 @@
 package ai.antigem.desktop.shell
 
+import ai.antigem.data.agent.opencode.OpenCodeBridgeClient
 import ai.antigem.data.devicelink.*
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.session.DesktopCodexController
@@ -110,6 +111,29 @@ internal class WorkspaceController(
     private var slot: DesktopTransport? = null
     private var read: Job? = null
     private var closed = false
+    private var settingsClientGeneration: BridgeGeneration? = null
+    private var settingsClient: OpenCodeBridgeClient? = null
+
+    /**
+     * Client for OpenCode settings pages (providers, credentials, custom endpoints) that works without an open chat.
+     * Bound to the current local bridge generation; returns null when no local bridge is attached.
+     */
+    fun openCodeClient(): OpenCodeBridgeClient? {
+        val transport = slot ?: return null
+        val attached = transport.state.value as? Connection.Attached ?: return null
+        val bridge = attached.service as? BridgeGeneration ?: return null
+        if (settingsClientGeneration !== bridge || settingsClient == null) {
+            settingsClientGeneration = bridge
+            settingsClient = OpenCodeBridgeClient(bridge.openCodeTransport())
+        }
+        return settingsClient
+    }
+
+    /** Cancels a provider sign-in attempt on the bridge even if its dialog is already gone. */
+    fun cancelOpenCodeSignIn(integrationId: String, attemptId: String) {
+        val client = openCodeClient() ?: return
+        scope.launch { runCatching { client.cancelOAuth(integrationId, attemptId) } }
+    }
 
     fun openCodex(workspace: Project? = null) {
         val transport = slot ?: return
@@ -136,6 +160,8 @@ internal class WorkspaceController(
         read = null
         slot?.close()
         slot = null
+        settingsClientGeneration = null
+        settingsClient = null
         mutable.value = WorkspaceState()
     }
 

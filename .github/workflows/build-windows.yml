@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.7'
+      PC_VERSION: '1.0.8'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,17 +128,19 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.7:** corrige el chat de OpenCode en escritorio, que fallaba con cualquier
-            modelo al crear una conversación nueva (`Expected a string starting with "ses"`). Los chats
-            nuevos usan ahora identificadores nativos de OpenCode y los borradores guardados por
-            versiones anteriores se migran automáticamente sin perder su texto ni su cola.
+            **Novedades 1.0.8:** nueva sección **Ajustes → Proveedores** para configurar las API keys
+            y cuentas de otros proveedores de modelos igual que en Android: OpenAI/ChatGPT, GitHub Copilot,
+            Claude, xAI, OpenCode Zen/Go, OpenRouter, Anthropic y el resto de proveedores de OpenCode
+            (API key, OAuth o credenciales del equipo). Permite añadir o cambiar de cuenta, renombrar y
+            desconectar credenciales, activar/desactivar proveedores y modelos, y crear proveedores
+            personalizados compatibles con OpenAI/Anthropic (endpoint, API key, timeout, búsqueda y
+            descarga de modelos, capacidades de imagen/razonamiento/herramientas y esfuerzos). Los cambios
+            se aplican sin abrir un chat y refrescan los modelos de la sesión activa.
 
-            Mantiene las correcciones de estabilidad de 1.0.6 (cierre inesperado "Failed to launch JVM",
-            tareas en segundo plano, Markdown/renderizado tolerante a fallos y log en
-            `%LOCALAPPDATA%\AntiGem\logs\desktop.log`) y el chat completo de 1.0.5 (streaming,
-            workspace, modelo, agente, permisos, aprobaciones, formularios, cola, historial y ajustes).
+            Mantiene las correcciones de 1.0.7 (chats nuevos con `ses_` nativo y migración de borradores),
+            1.0.6 (estabilidad, log en `%LOCALAPPDATA%\AntiGem\logs\desktop.log`) y el chat completo de 1.0.5.
 
-            **Estado:** Fase 4 — chat OpenCode completo (corrección de chat 1.0.7).
+            **Estado:** Fase 4 — chat OpenCode completo y proveedores/API keys configurables (1.0.8).
             Próximas fases: terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

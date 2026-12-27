@@ -13924,7 +13924,10 @@
     "github.desktop.extracting": "Extrayendo {tool}… {percent}%",
     "github.desktop.configuringTools": "Configurando git y la CLI de GitHub…",
     "github.desktop.toolsInstallFailed": "No se pudieron instalar las herramientas portátiles.",
-    "github.desktop.retryTools": "Reintentar herramientas"
+    "github.desktop.retryTools": "Reintentar herramientas",
+    "desktopProviders.attachLocalBridge": "Conéctate al puente local para gestionar proveedores y claves API.",
+    "desktopProviders.signInInBrowser": "Inicia sesión en tu navegador en este equipo",
+    "desktopProviders.modelsHint": "Los modelos aparecen aquí cuando OpenCode está en marcha y su sesión está abierta."
   },
   "sources": {
     "common.ok": "9dc",

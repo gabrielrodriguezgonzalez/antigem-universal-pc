@@ -1,5 +1,22 @@
 # Project Notes & Deferred Fixes
 
+## AntiGem Universal PC (Windows): proveedores y API keys 1.0.8
+
+- **Status:** Added in `pc-v1.0.8-phase4`, built in GitHub Actions.
+- **Feature:** **Ajustes → Proveedores** (`SETTINGS_PROVIDERS`, `DesktopProvidersSettings.kt`) reutiliza el
+  contrato de proveedores de Android (`OpenCodeBridgeClient`, `OpenCodeAuth`) para configurar API keys,
+  OAuth, credenciales externas, cuentas múltiples, modelos activables y proveedores personalizados
+  (OpenAI/OpenAI Responses/Anthropic, `fetchModels`, capacidades y timeout) sin necesitar un chat abierto.
+- **Wiring:** `WorkspaceController.openCodeClient()` crea un `OpenCodeBridgeClient` sobre
+  `BridgeGeneration.openCodeTransport()` del bridge local adjunto y lo invalida al desconectar;
+  `DesktopOpenCodeController.refreshModelsAfterProviderChange()` refresca los modelos si hay sesión activa.
+- **i18n:** nuevas claves `desktopProviders.*` añadidas al final de `en.json` y `es.json`; el resto reutiliza
+  claves existentes de proveedores/ajustes/agentes.
+- **Android:** sin cambios funcionales; CI sigue compilando solo el escritorio Windows.
+- **Deferred:** la sección usa claves i18n existentes en su mayoría; revisar en el PC la lista real de
+  proveedores que devuelve el bridge y el flujo OAuth con navegador (callback local). No hay tests de UI
+  nuevos para los diálogos de proveedores; añadir pruebas Compose cuando se estabilice el diseño.
+
 ## AntiGem Universal PC (Windows): chat OpenCode 1.0.7
 
 - **Status:** Fixed in `pc-v1.0.7-phase4`, built in GitHub Actions.

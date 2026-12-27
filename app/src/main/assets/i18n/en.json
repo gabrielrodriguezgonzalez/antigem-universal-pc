@@ -13478,7 +13478,10 @@
     "github.desktop.extracting": "Extracting {tool}… {percent}%",
     "github.desktop.configuringTools": "Configuring git and the GitHub CLI…",
     "github.desktop.toolsInstallFailed": "The portable tools could not be installed.",
-    "github.desktop.retryTools": "Retry tools"
+    "github.desktop.retryTools": "Retry tools",
+    "desktopProviders.attachLocalBridge": "Connect to the local bridge to manage providers and API keys.",
+    "desktopProviders.signInInBrowser": "Sign in in your browser on this computer",
+    "desktopProviders.modelsHint": "Models appear here once OpenCode is running and its session is open."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -1016,6 +1016,11 @@ internal class DesktopOpenCodeController(
     fun setProviderEnabled(providerId: String, enabled: Boolean) = enqueue { _, backend -> backend.setProviderEnabled(providerId, enabled) }
     fun setProviderModelsEnabled(providerId: String, enabled: Boolean) = enqueue { _, backend -> backend.setProviderModelsEnabled(providerId, enabled) }
     fun refreshModels(delayMs: Long = 0L) = enqueue { _, backend -> backend.refreshModels(delayMs) }
+
+    /** Reloads models after providers, keys or custom endpoints changed in Settings. No-op without an active session. */
+    fun refreshModelsAfterProviderChange() {
+        if (activeBackend != null && commands != null) enqueue { _, backend -> backend.refreshModels() }
+    }
     fun refreshAgents(delayMs: Long = 0L) = enqueue { _, backend -> backend.refreshAgents(delayMs) }
     fun refreshStatus(showProgress: Boolean = false) {
         val backend = activeBackend ?: return

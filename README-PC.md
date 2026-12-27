@@ -19,6 +19,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ✅ (1.0.5, compilado en Actions) |
 | 4.1 | Corrección del cierre inesperado durante respuestas largas y log de errores (`%LOCALAPPDATA%\AntiGem\logs\desktop.log`) | ✅ (1.0.6, compilado en Actions) |
 | 4.2 | Chat OpenCode operativo en conversaciones nuevas (`ses_` nativo y migración de borradores antiguos) | ✅ (1.0.7, compilado en Actions) |
+| 4.3 | **Ajustes → Proveedores**: API keys/OAuth/cuentas de otros proveedores, modelos activables y proveedores personalizados compatibles (como Android) | ✅ (1.0.8, compilado en Actions) |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
 
@@ -114,6 +115,22 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 4. El historial lateral agrupa conversaciones y borradores por perfil, con búsqueda, filtros, fijado,
    archivo, renombrado y eliminación. Las preferencias (modelo, agente, permisos, modelos ocultos) se guardan
    en `%LOCALAPPDATA%\AntiGem\config`.
+5. **Ajustes → Proveedores** (versión 1.0.8) permite configurar las API keys/cuentas de otros proveedores
+   de modelos sin abrir un chat:
+   - **Proveedores conectados**: cuentas guardadas por proveedor, añadir otra cuenta, usar una credencial,
+     renombrarla o desconectarla.
+   - **Conectar**: accesos rápidos (ChatGPT/OpenAI, GitHub Copilot, Claude, SuperGrok/xAI, OpenCode Zen/Go,
+     OpenRouter, Anthropic) y lista completa con búsqueda; cada proveedor muestra sus métodos de OpenCode
+     (API key, OAuth en navegador/código de dispositivo o credenciales ya presentes en el equipo) y sus
+     formularios.
+   - **Modelos**: activar/desactivar proveedores y modelos individuales (se aplica al selector de modelos de
+     la sesión activa; al cambiar proveedores/credenciales se refrescan los modelos).
+   - **Proveedores personalizados**: cualquier API compatible con OpenAI (chat/completions o responses) o
+     Anthropic, con URL base, API key opcional (dejar vacío conserva la guardada; `-` la borra), timeout de
+     respuesta y modelos descargados desde el endpoint o añadidos a mano, con búsqueda, filtros y
+     capacidades (imágenes, razonamiento, niveles de esfuerzo y herramientas).
+   Los datos se guardan en la configuración de OpenCode del bridge local; la app solo los envía al bridge
+   autenticado (`127.0.0.1`).
 
 ## Estructura añadida respecto al fork
 
@@ -121,7 +138,7 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.7; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.8; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
@@ -134,6 +151,10 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
   capturados y fallos de la sesión en `%LOCALAPPDATA%\AntiGem\logs\desktop.log` (máx. 4 MB, rota a `.1`).
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodePanel.kt` — tarjeta de estado en la
   pantalla principal y en Ajustes → OpenCode CLI.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/DesktopProvidersSettings.kt` — página
+  **Ajustes → Proveedores** (cuentas, API keys/OAuth, modelos y proveedores personalizados). Reutiliza
+  `OpenCodeBridgeClient`/`OpenCodeAuth` de Android mediante un cliente del bridge local expuesto por
+  `WorkspaceController.openCodeClient()`.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/GitHubProvisioner.kt` — estado, login/logout,
   repositorios, clonado y sincronización a través del bridge.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/GitHubPanel.kt` — tarjeta de GitHub en la
