@@ -647,12 +647,11 @@ internal fun DesktopPluginsSettingsContent(
             confirmLabel = L.settings.extensions.savedSource,
             enabled = draft.isNotBlank() && draft != repo.label,
             onConfirm = {
-                runCatching { DesktopPluginRepositories.replace(repo, DesktopPluginRepositories.parse(draft)) }
-                    .onSuccess { next ->
-                        editingRepo = null
-                        scope.launch { runCatching { DesktopPluginRepositories.refresh(client, next) } }
-                    }
-                    .onFailure { editError = it.message }
+                val next = runCatching { DesktopPluginRepositories.parse(draft).also { DesktopPluginRepositories.replace(repo, it) } }
+                next.onSuccess { replacement ->
+                    editingRepo = null
+                    scope.launch { runCatching { DesktopPluginRepositories.refresh(client, replacement) } }
+                }.onFailure { editError = it.message }
             },
         )
     }

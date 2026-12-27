@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -20,6 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -253,7 +255,8 @@ internal fun JSONArray.strings(): List<String> = (0 until length()).map { optStr
  * Shares the exact ZIP, repository, approval and skill contracts used by the Android app. */
 internal class DesktopPluginClient(transport: OpenCodeBridgeTransport) {
     private val http = transport.httpClient.newBuilder().readTimeout(5, TimeUnit.MINUTES).build()
-    private fun url(path: String) = transport.baseHttpUrl().trimEnd('/') + "/api/custom-plugins/" + path
+    private val base = transport.baseHttpUrl().trimEnd('/')
+    private fun url(path: String) = base + "/api/custom-plugins/" + path
 
     private fun call(request: Request): String = http.newCall(request).execute().use { response ->
         val text = response.body?.string().orEmpty()
@@ -495,7 +498,7 @@ internal object DesktopPluginRepositories {
         repos.toList().map { async { refresh(client, it) } }.awaitAll()
     }
 
-    suspend fun refresh(client: DesktopPluginClient, repo: DesktopPluginRepo) = withContext(Dispatchers.Main) {
+    suspend fun refresh(client: DesktopPluginClient, repo: DesktopPluginRepo): Unit = withContext(Dispatchers.Main) {
         if (repo.label in loading) return@withContext
         loading.add(repo.label)
         try {
