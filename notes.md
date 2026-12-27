@@ -1,5 +1,26 @@
 # Project Notes & Deferred Fixes
 
+## AntiGem Universal PC (Windows): plugins y repositorios 1.0.9
+
+- **Status:** Added in `pc-v1.0.9-phase4`, built in GitHub Actions.
+- **Feature:** **Ajustes → Plugins** (`DesktopPluginsSettings.kt`, `DesktopPlugins.kt`) reutiliza el contrato HTTP
+  `/api/custom-plugins/*` del bridge Go y los DTOs/formatos de la app Android (`manifest.json`, `mcp_tools`,
+  `skills/*.md`, ZIP, repositorios `antigem-plugins.json`, `.antigem-source.json`, aprobaciones y progreso real).
+- **Wiring:** `WorkspaceController.pluginsTransport()` expone `BridgeGeneration.openCodeTransport()` sobre
+  `DesktopPluginClient`; `SETTINGS_PLUGINS` y `SETTINGS_PLUGIN_REPOSITORIES` en `DesktopNavigation.kt`, con link
+  title-only `Icons.Outlined.Extension` y tarjetas agrupadas según las reglas de Settings.
+- **Storage:** repositorios del usuario en `%LOCALAPPDATA%\AntiGem\plugin-repositories.json` (oficiales
+  `antigem/antigem_plugins` y `dipeshkrydv/antigem_plugins` por defecto, igual que Android); plugins en
+  `~/extensions` y aprobaciones en `~/.antigem/plugin-approvals.json` gestionados por el bridge.
+- **i18n:** nuevas claves `desktopPlugins.*` al final de `en.json` y `es.json`; el resto reutiliza claves
+  `settings.webViewExtensions.*`, `settings.pluginRepositoriesTab.*`, `settings.pluginDetails.*`,
+  `settings.extensions.*`, `browser.extensionManager.*` y `browser.pluginRepositories.*`.
+- **Windows:** no se incluye el host de extensiones Node.js (`extension-host.mjs`) que usa Android, así que la
+  gestión interna (instalar, actualizar, activar, eliminar, repositorios, aprobaciones, skills) funciona, pero
+  ejecutar scripts de navegador y herramientas MCP de extensiones requiere un runtime Node ausente en PC.
+- **Deferred:** añadir el host Node.js empaquetado si se quiere ejecutar el código de los plugins en Windows;
+  probar en el PC la aprobación de plugins y la instalación desde los repositorios oficiales.
+
 ## AntiGem Universal PC (Windows): proveedores y API keys 1.0.8
 
 - **Status:** Added in `pc-v1.0.8-phase4`, built in GitHub Actions.

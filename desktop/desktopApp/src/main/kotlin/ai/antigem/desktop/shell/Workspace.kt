@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.opencode.OpenCodeBridgeClient
+import ai.antigem.data.agent.opencode.OpenCodeBridgeTransport
 import ai.antigem.data.devicelink.*
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.session.DesktopCodexController
@@ -127,6 +128,13 @@ internal class WorkspaceController(
             settingsClient = OpenCodeBridgeClient(bridge.openCodeTransport())
         }
         return settingsClient
+    }
+
+    /** Authenticated local bridge transport for settings sections that talk to bridge APIs directly (plugins). */
+    fun pluginsTransport(): OpenCodeBridgeTransport? {
+        val transport = slot ?: return null
+        val attached = transport.state.value as? Connection.Attached ?: return null
+        return (attached.service as? BridgeGeneration)?.openCodeTransport()
     }
 
     /** Cancels a provider sign-in attempt on the bridge even if its dialog is already gone. */

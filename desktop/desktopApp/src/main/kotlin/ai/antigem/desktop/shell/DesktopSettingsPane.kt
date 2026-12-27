@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
@@ -89,6 +90,8 @@ internal fun DesktopSettingsPane(
             DesktopNavigationController.SETTINGS_CODEX -> L.desktopNav.settingsCodex
             DesktopNavigationController.SETTINGS_OPENCODE -> L.opencode.settings.opencodeCli
             DesktopNavigationController.SETTINGS_PROVIDERS -> L.settings.agents.provider
+            DesktopNavigationController.SETTINGS_PLUGINS -> L.settings.extensions.appPlugins
+            DesktopNavigationController.SETTINGS_PLUGIN_REPOSITORIES -> L.settings.webViewExtensions.repositories
             DesktopNavigationController.SETTINGS_GITHUB -> L.settings.shell.github
             else -> L.desktopNav.settingsTitle
         }
@@ -189,6 +192,13 @@ internal fun DesktopSettingsPane(
                                 )
                                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                                 SettingsLinkRow(
+                                    icon = Icons.Outlined.Extension,
+                                    title = L.settings.extensions.appPlugins,
+                                    tag = "settings-link-plugins",
+                                    onClick = { onNavigateSection(DesktopNavigationController.SETTINGS_PLUGINS) },
+                                )
+                                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                                SettingsLinkRow(
                                     icon = Icons.Outlined.AccountTree,
                                     title = L.settings.shell.github,
                                     tag = "settings-link-github",
@@ -228,6 +238,11 @@ internal fun DesktopSettingsPane(
                             DesktopProvidersSettingsContent(workspace)
                         }
 
+                        DesktopNavigationController.SETTINGS_PLUGINS,
+                        DesktopNavigationController.SETTINGS_PLUGIN_REPOSITORIES -> {
+                            DesktopPluginsSettingsContent(section, workspace, parent, onNavigateSection)
+                        }
+
                         DesktopNavigationController.SETTINGS_GITHUB -> {
                             GitHubSettingsContent(
                                 github = github,
@@ -254,7 +269,7 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingsLinkRow(
+internal fun SettingsLinkRow(
     icon: ImageVector,
     title: String,
     tag: String,
