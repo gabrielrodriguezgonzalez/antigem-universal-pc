@@ -204,7 +204,7 @@ internal object DesktopPluginPermissions {
 
 /** Builds [DesktopRepoPluginDetails] from a plugin's manifest, optionally blending installed-plugin state. */
 internal fun JSONObject.pluginDetails(installed: DesktopPlugin? = null): DesktopRepoPluginDetails {
-    fun valuesOf(key: String) = optJSONArray(key)?.strings().orEmpty()
+    fun JSONObject.valuesOf(key: String) = optJSONArray(key)?.strings().orEmpty()
     val scripts = optJSONArray("content_scripts")
     val tools = optJSONArray("mcp_tools")
     val repo = installed?.source?.repo
@@ -249,7 +249,7 @@ internal fun detailsForInstalled(plugin: DesktopPlugin): DesktopRepoPluginDetail
 
 internal fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
 
-/** Typed HTTP client over the bridge's authenticated local OpenCode transport, for /api/custom-plugins/*.
+/** Typed HTTP client over the bridge's authenticated local OpenCode transport, for the /api/custom-plugins endpoints.
  * Shares the exact ZIP, repository, approval and skill contracts used by the Android app. */
 internal class DesktopPluginClient(transport: OpenCodeBridgeTransport) {
     private val http = transport.httpClient.newBuilder().readTimeout(5, TimeUnit.MINUTES).build()

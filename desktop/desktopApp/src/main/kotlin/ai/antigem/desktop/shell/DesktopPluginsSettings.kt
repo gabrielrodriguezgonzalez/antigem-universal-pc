@@ -481,7 +481,7 @@ internal fun DesktopPluginsSettingsContent(
                             L.desktopPlugins.installConfirmBody(
                                 pendingManifest.optString("name").ifBlank { zipFolder },
                                 DesktopPluginVersions.label(pendingManifest.optString("version")),
-                                pendingManifest.optJSONArray("permissions")?.strings()?.joinToString(", ")
+                                pendingManifest.optJSONArray("permissions")?.strings().orEmpty().joinToString(", ")
                                     .ifBlank { L.browser.extensionManager.nothingExtra },
                             ),
                             style = MaterialTheme.typography.bodySmall,
