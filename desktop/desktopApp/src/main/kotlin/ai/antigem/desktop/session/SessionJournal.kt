@@ -5,6 +5,7 @@ import ai.antigem.data.devicelink.PeerConnection
 import ai.antigem.data.devicelink.PeerSubscription
 import kotlinx.coroutines.flow.StateFlow
 import ai.antigem.desktop.profile.*
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.Conversation
 import java.io.File
 import java.io.IOException
@@ -108,6 +109,41 @@ internal class SessionJournal(
                     q.items.isNotEmpty() && q.items.all(::unique) &&
                     (q.sending == null || q.items.any { it.id == q.sending })
             }
+    }
+
+    /**
+     * Older desktop builds created OpenCode drafts with a temporary `opencode-new-...` id, which OpenCode's
+     * server rejects on session creation (`Expected a string starting with "ses"`). Renumber those drafts,
+     * keeping their text, attachments and queued messages under the new id.
+     */
+    fun migrateLegacyOpenCodeDrafts(newId: () -> String) {
+        val book = drafts
+        val renames = mutableMapOf<String, String>()
+        val entries = LinkedHashMap<String, Editor>()
+        val usedIds = book.entries.values.mapTo(hashSetOf()) { it.id }
+        for ((key, editor) in book.entries) {
+            val local = editor.local
+            if (local == null || !editor.id.startsWith("opencode-new-")) {
+                entries[key] = editor
+                continue
+            }
+            var next = newId()
+            while (!usedIds.add(next)) next = newId()
+            renames[editor.id] = next
+            entries[owner.threadKey(next, true)] = editor.copy(
+                id = next,
+                local = local.copy(id = next, sessionId = next),
+            )
+        }
+        if (renames.isEmpty()) return
+        val selected = book.selected?.let { key ->
+            book.entries[key]?.id?.let { renames[it] }?.let { owner.threadKey(it, true) } ?: key
+        }
+        drafts = Drafts(selected, entries)
+        restored = restored.map { q ->
+            val next = if (q.key.agent == AgentKind.OPENCODE) renames[q.key.chat] else null
+            if (next == null) q else q.copy(key = q.key.copy(chat = next))
+        }
     }
 
     /** Called under the lifetime lock, before constructing any backend or exposing a writer. */

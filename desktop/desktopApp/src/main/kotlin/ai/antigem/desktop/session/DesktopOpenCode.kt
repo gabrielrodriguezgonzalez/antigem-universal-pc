@@ -28,7 +28,6 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.Base64
-import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -704,7 +703,7 @@ internal class DesktopOpenCodeController(
     }
 
     fun newChat() = enqueue { session, backend ->
-        val id = "opencode-new-" + UUID.randomUUID()
+        val id = OpenCodeChatBackend.newId("ses", descending = true)
         val ws = activeWorkspace?.path?.takeIf { it.isNotBlank() }?.let {
             if (it.startsWith("file://")) it else "file://$it"
         }.orEmpty()
@@ -803,7 +802,7 @@ internal class DesktopOpenCodeController(
             if (next != null) {
                 session.select(next.id)
             } else {
-                val newId = "opencode-new-" + UUID.randomUUID()
+                val newId = OpenCodeChatBackend.newId("ses", descending = true)
                 val draft = Conversation(
                     id = newId,
                     title = "New Chat",
@@ -1059,7 +1058,9 @@ internal class DesktopOpenCodeController(
         val threadId = key.chat
         mutable.value = mutable.value.copy(reconciling = true, reconcileMessage = null)
         try {
-            if (threadId.startsWith("opencode-new-")) {
+            val isLocalDraft = shown.savedDrafts.any { it.id == threadId && it.local != null } ||
+                threadId.startsWith("opencode-new-")
+            if (isLocalDraft) {
                 backend.refreshSessions()
                 session.queue.reconciled(key, reviewed, emptySet())
                 session.flush()

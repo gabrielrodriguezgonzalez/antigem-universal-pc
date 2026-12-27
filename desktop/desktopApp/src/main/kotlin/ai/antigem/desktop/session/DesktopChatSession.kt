@@ -49,6 +49,11 @@ internal suspend fun <T> withDesktopChat(
                 paths.prepareQueues()
                 val journal = SessionJournal(owner, paths) { connection.value === attached }
                 journal.restore()
+                if (owner.kind == AgentKind.OPENCODE) {
+                    journal.migrateLegacyOpenCodeDrafts {
+                        ai.antigem.data.agent.opencode.OpenCodeChatBackend.newId("ses", descending = true)
+                    }
+                }
                 withContext(dispatcher) {
                     val lifetime = SupervisorJob(coroutineContext.job)
                     val sessionScope = CoroutineScope(
