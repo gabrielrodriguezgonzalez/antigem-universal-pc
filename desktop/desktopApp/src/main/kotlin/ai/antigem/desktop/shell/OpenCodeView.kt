@@ -15,8 +15,8 @@ import ai.antigem.desktop.render.DesktopSafeUriHandler
 import ai.antigem.desktop.render.LocalDesktopBlockedLinkObserver
 import ai.antigem.desktop.render.LocalDesktopExternalUrlOpener
 import ai.antigem.desktop.render.LocalDesktopMediaContext
+import ai.antigem.desktop.theme.ChatTextScaleScope
 import ai.antigem.desktop.transport.Project
-import ai.antigem.ui.foundation.ChatTextScaleScope
 import ai.antigem.desktop.session.*
 import ai.antigem.domain.model.*
 import ai.antigem.i18n.L
