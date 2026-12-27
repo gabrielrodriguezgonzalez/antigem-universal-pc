@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.PromptText
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.render.buildMessageContentForMarkdown
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
@@ -33,7 +34,15 @@ internal class DesktopMessageRow(val message: ChatMessage) : FeedRow {
     val blocks: List<MarkdownBlock> = if (message.role == MessageRole.USER) {
         emptyList()
     } else {
-        parseMarkdownBlocks(buildMessageContentForMarkdown(message), message.toolCalls)
+        try {
+            parseMarkdownBlocks(buildMessageContentForMarkdown(message), message.toolCalls)
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            DesktopDiagnostics.report("markdown", error)
+            // Never lose the message or take the feed down because one block could not be parsed.
+            val fallback = text.ifBlank { message.content }.take(20_000)
+            if (fallback.isBlank()) emptyList() else listOf(MarkdownBlock.Paragraph(fallback))
+        }
     }
 }
 

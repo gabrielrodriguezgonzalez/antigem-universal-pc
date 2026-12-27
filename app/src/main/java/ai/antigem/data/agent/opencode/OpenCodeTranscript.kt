@@ -914,7 +914,12 @@ class OpenCodeTranscript(
                         // has finished it is answered, even if the form's "replied" event never came)
                         val form = if (p.toolStatus != "RUNNING") null
                             else pendingForms.values.firstOrNull { it.toolCallId != null && "tool:${it.toolCallId}" == p.key }
-                        val call = form?.let { formCall(it) } ?: stableToolCall(p)
+                        val call = form?.let { runCatching { formCall(it) }.getOrNull() } ?: try {
+                            stableToolCall(p)
+                        } catch (error: Throwable) {
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            fallbackToolCall(p)
+                        }
                         if (shownToolIds.add(call.id)) {
                             tools.add(call)
                             content.add("<!-- tool_call:${call.id} -->")
@@ -1082,6 +1087,36 @@ class OpenCodeTranscript(
             filePath = toolPath(p.toolName, p.toolInput),
             // line numbers only when the text starts the output (no note lines before it)
             firstLine = readFirst?.takeIf { notes.isEmpty() },
+            detailPending = p.detailPending
+        )
+    }
+
+    /** A tool card that is always safe to build when its rich metadata cannot be read. */
+    private fun fallbackToolCall(p: Part): ToolCall {
+        val status = when {
+            p.awaitingPermission && p.toolStatus == "RUNNING" -> "PENDING_APPROVAL"
+            else -> p.toolStatus
+        }
+        val output = buildString {
+            val body = p.toolOutput.take(8_000)
+            if (body.isNotEmpty()) append(body)
+            p.toolError?.takeIf { it.isNotBlank() }?.let { err ->
+                if (isNotEmpty()) append('\n')
+                append(err.take(4_000))
+            }
+        }
+        return ToolCall(
+            id = safeId(p.key.removePrefix("tool:")),
+            name = p.toolName.ifBlank { "tool" },
+            toolType = toolTypeFor(p.toolName),
+            command = p.toolName.ifBlank { "tool" },
+            status = status,
+            output = output,
+            exitCode = p.exitCode,
+            durationMs = p.startedAt?.let { s -> p.endedAt?.let { e -> (e - s).coerceAtLeast(0) } },
+            interactionType = "opencode",
+            images = p.toolImages,
+            linkedConversationId = p.linkedSession,
             detailPending = p.detailPending
         )
     }

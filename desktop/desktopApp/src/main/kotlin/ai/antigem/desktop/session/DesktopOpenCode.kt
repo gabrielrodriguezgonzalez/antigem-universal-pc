@@ -15,6 +15,7 @@ import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.opencode.*
 import ai.antigem.data.media.DesktopInlineMediaCache
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.render.DesktopMediaContext
 import ai.antigem.desktop.transport.*
@@ -73,29 +74,37 @@ internal class DesktopOpenCodePreferences(
             for (signal in writes) {
                 val flush = pendingFlush
                 pendingFlush = null
-                if (_problem.value != null) {
-                    flush?.complete(false)
-                    continue
-                }
-                val snapshot = OpenCodeSessionPrefs(
-                    model = _model.value,
-                    agent = _agent.value,
-                    permissionMode = _permissionMode.value,
-                    hiddenModels = _hiddenModels.value,
-                    hiddenProviders = _hiddenProviders.value,
-                    pickerProvider = picker,
-                    responseTimeoutSec = _responseTimeoutSec.value,
-                    variants = synchronized(variantLock) { variants.toMap() },
-                )
-                when (val saved = file.save(revision, snapshot)) {
-                    is Access.Ready -> {
-                        revision = saved.value.revision
-                        flush?.complete(true)
-                    }
-                    is Access.Problem -> {
-                        _problem.value = saved
+                try {
+                    if (_problem.value != null) {
                         flush?.complete(false)
+                        continue
                     }
+                    val snapshot = OpenCodeSessionPrefs(
+                        model = _model.value,
+                        agent = _agent.value,
+                        permissionMode = _permissionMode.value,
+                        hiddenModels = _hiddenModels.value,
+                        hiddenProviders = _hiddenProviders.value,
+                        pickerProvider = picker,
+                        responseTimeoutSec = _responseTimeoutSec.value,
+                        variants = synchronized(variantLock) { variants.toMap() },
+                    )
+                    when (val saved = file.save(revision, snapshot)) {
+                        is Access.Ready -> {
+                            revision = saved.value.revision
+                            flush?.complete(true)
+                        }
+                        is Access.Problem -> {
+                            _problem.value = saved
+                            flush?.complete(false)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (error: Throwable) {
+                    DesktopDiagnostics.report("opencode-prefs", error)
+                    _problem.value = Access.Problem.STORAGE_ERROR
+                    flush?.complete(false)
                 }
             }
         }
@@ -175,6 +184,10 @@ internal class DesktopOpenCodeBackendHost(
     private val baseBridgeUrl: String,
     private val workspacePath: () -> String?,
 ) : OpenCodeBackendHost {
+    override fun logWarn(tag: String, message: String) {
+        DesktopDiagnostics.report(tag, message)
+    }
+
     override fun stored(attachments: List<ChatAttachment>): List<ChatAttachment> = cache.stored(attachments)
     override fun stored(attachment: ChatAttachment): ChatAttachment = cache.stored(attachment)
 
@@ -302,8 +315,22 @@ internal class DesktopOpenCodeController(
             selectedWorkspace = workspace,
         )
         runJob = scope.launch(uiDispatcher) {
-            previous?.join()
-            runSession(generation, transport, workspace)
+            try {
+                previous?.join()
+                runSession(generation, transport, workspace)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                DesktopDiagnostics.report("opencode-session", error)
+                if (!closed && mutable.value.open) {
+                    mutable.value = DesktopOpenCodeSnapshot(
+                        open = true,
+                        openCodeState = OpenCodeState.ERROR,
+                        status = OpenCodeStatus(error = error.message ?: error::class.java.simpleName),
+                        selectedWorkspace = workspace,
+                    )
+                }
+            }
         }
     }
 
@@ -334,7 +361,7 @@ internal class DesktopOpenCodeController(
         runJob = null
         commands?.close()
         commands = null
-        activeBackend?.stop()
+        runCatching { activeBackend?.stop() }
         activeBackend = null
         activeSession = null
         activePrefs = null
@@ -555,9 +582,15 @@ internal class DesktopOpenCodeController(
 
                         val commandLoop = launch(uiDispatcher) {
                             for (cmd in cmdChannel) {
-                                cmd()
-                                ensureActive()
-                                publish()
+                                try {
+                                    cmd()
+                                    ensureActive()
+                                    publish()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("opencode-command", error)
+                                }
                             }
                         }
 
@@ -594,23 +627,37 @@ internal class DesktopOpenCodeController(
                                 session.queue.view,
                                 session.storageError,
                                 openCodePrefs.problem,
-                            ).collect { publish() }
+                            ).collect {
+                                try {
+                                    publish()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("opencode-publish", error)
+                                }
+                            }
                         }
 
                         val toastCollector = launch(uiDispatcher) {
                             backend.toasts.collect { msg ->
-                                mutable.value = mutable.value.copy(lastToast = msg)
+                                try {
+                                    mutable.value = mutable.value.copy(lastToast = msg)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("opencode-toast", error)
+                                }
                             }
                         }
 
                         try {
                             awaitCancellation()
                         } finally {
-                            cmdChannel.close()
+                            runCatching { cmdChannel.close() }
                             commandLoop.cancel()
                             collector.cancel()
                             toastCollector.cancel()
-                            backend.stop()
+                            runCatching { backend.stop() }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -636,7 +683,7 @@ internal class DesktopOpenCodeController(
                     )
                 } finally {
                     watchTransport.cancel()
-                    activeBackend?.stop()
+                    runCatching { activeBackend?.stop() }
                     activeSession = null
                     activeBackend = null
                     activePrefs = null

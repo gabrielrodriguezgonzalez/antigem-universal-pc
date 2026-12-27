@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -52,6 +53,7 @@ internal fun <I : Any, S : Any> rememberFeedSnapshot(
     window: FeedWindowState,
     empty: Boolean,
     input: I,
+    onBuildError: ((Throwable) -> Unit)? = null,
     build: (I, S?) -> S?,
 ): S? {
     val latest by rememberUpdatedState(input)
@@ -59,7 +61,16 @@ internal fun <I : Any, S : Any> rememberFeedSnapshot(
     LaunchedEffect(window, empty) {
         snapshotFlow { latest }.conflate().collect { next ->
             val previous = shown
-            val result = withContext(Dispatchers.Default) { build(next, previous) }
+            val result = withContext(Dispatchers.Default) {
+                try {
+                    build(next, previous)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (error: Throwable) {
+                    onBuildError?.invoke(error)
+                    null
+                }
+            }
             if (result != null) shown = result
         }
     }

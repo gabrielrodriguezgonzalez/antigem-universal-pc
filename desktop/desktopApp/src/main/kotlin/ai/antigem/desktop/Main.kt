@@ -19,7 +19,24 @@ internal fun compatibleVersion() = requireNotNull(Placement::class.java.getResou
     .bufferedReader().use { it.readText().trim() }.also { require(it.isNotEmpty()) }
 
 fun main(args: Array<String>) {
-    val roots = DesktopRoots.current()
+    try {
+        val roots = DesktopRoots.current()
+        DesktopDiagnostics.install(roots)
+        runApp(args, roots)
+    } catch (error: Throwable) {
+        DesktopDiagnostics.report("main", error)
+        runCatching {
+            javax.swing.JOptionPane.showMessageDialog(
+                null,
+                "AntiGem encontro un error inesperado.\nLos detalles se guardaron en:\n${DesktopDiagnostics.path}",
+                "AntiGem",
+                javax.swing.JOptionPane.ERROR_MESSAGE,
+            )
+        }
+    }
+}
+
+private fun runApp(args: Array<String>, roots: DesktopRoots) {
     val profiles = DesktopProfiles(Preferences(roots))
     val file = profiles.preferences.window(Placement.serializer())
     val appearanceFile = profiles.preferences.appearance()
@@ -58,12 +75,27 @@ fun main(args: Array<String>) {
         if (choosingLanguage) {
             FirstRunLanguageWindow(onChoose = { id ->
                 languageScope.launch {
-                    if (DesktopLanguage.applyAndSave(id)) choosingLanguage = false
+                    try {
+                        if (DesktopLanguage.applyAndSave(id)) choosingLanguage = false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (error: Throwable) {
+                        DesktopDiagnostics.report("language", error)
+                    }
                 }
             })
         } else {
         val language = DesktopLanguage.state
-        val appScope = rememberCoroutineScope { Dispatchers.Main.immediate }
+        // Same composition context (frame clock, dispatcher) under a supervisor job: a failed background
+        // task is logged and contained, and must never cancel the composition or exit the JVM.
+        val composeScope = rememberCoroutineScope { Dispatchers.Main.immediate }
+        val appScope = remember(composeScope) {
+            CoroutineScope(
+                composeScope.coroutineContext + SupervisorJob(composeScope.coroutineContext[Job]) +
+                    CoroutineExceptionHandler { _, error -> DesktopDiagnostics.report("coroutine", error) }
+            )
+        }
+        DisposableEffect(appScope) { onDispose { appScope.cancel() } }
         val controller = remember { WorkspaceController(appScope, roots, profiles, compatibleVersion()) }
         DisposableEffect(controller) { onDispose { controller.close() } }
         val bridge = remember { LocalBridgeManager(roots, compatibleVersion()) }
@@ -193,6 +225,7 @@ fun main(args: Array<String>) {
         }
         fun quit() {
             if (!closing) {
+                DesktopDiagnostics.report("app", "quit requested")
                 latest = nav.applyToPlacement(latest)
                 openCode.close()
                 github.close()

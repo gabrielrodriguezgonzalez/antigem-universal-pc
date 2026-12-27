@@ -792,6 +792,14 @@ private fun parseStandaloneMedia(line: String): MarkdownBlock? {
 fun parseMarkdownBlocks(
     rawText: String,
     toolCalls: List<ToolCall> = emptyList()
+): List<MarkdownBlock> = parseMarkdownBlocksAt(rawText, toolCalls, 0)
+
+private const val MAX_MARKDOWN_TRAILING_DEPTH = 16
+
+private fun parseMarkdownBlocksAt(
+    rawText: String,
+    toolCalls: List<ToolCall>,
+    depth: Int
 ): List<MarkdownBlock> {
     val result = mutableListOf<MarkdownBlock>()
 
@@ -1082,7 +1090,13 @@ fun parseMarkdownBlocks(
             val details = parseDetailsAt(lines, i)
             result.add(details.block)
             i = details.next
-            if (details.trailing.isNotBlank()) result.addAll(parseMarkdownBlocks(details.trailing))
+            if (details.trailing.isNotBlank()) {
+                if (depth >= MAX_MARKDOWN_TRAILING_DEPTH) {
+                    result.add(MarkdownBlock.Paragraph(details.trailing.trim()))
+                } else {
+                    result.addAll(parseMarkdownBlocksAt(details.trailing, toolCalls, depth + 1))
+                }
+            }
             continue
         }
 

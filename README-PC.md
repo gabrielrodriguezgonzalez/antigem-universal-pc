@@ -17,6 +17,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 2 | Bridge Go integrado en el `.exe`, arranque y conexión automáticos, OpenCode descargado/instalado e iniciado vía bridge (`@opencode/cli-windows-x64`) | ✅ (compilado en Actions) |
 | 3 | Login PAT (Credential Manager) → `git`/`gh` portátiles → clonar/sincronizar repositorios | ✅ (1.0.4, compilado en Actions) |
 | 4 | Chat funcional con OpenCode (streaming, modelos, aprobaciones, historial) | ✅ (1.0.5, compilado en Actions) |
+| 4.1 | Corrección del cierre inesperado durante respuestas largas y log de errores (`%LOCALAPPDATA%\AntiGem\logs\desktop.log`) | ✅ (1.0.6, compilado en Actions) |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
 
@@ -119,7 +120,7 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.5; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.6; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
@@ -128,6 +129,8 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
   (localizar binario, token, arranque, health check, perfil local y auto-conexión).
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/OpenCodeProvisioner.kt` — estado, instalación y
   arranque de OpenCode a través del bridge.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/DesktopDiagnostics.kt` — registro de errores no
+  capturados y fallos de la sesión en `%LOCALAPPDATA%\AntiGem\logs\desktop.log` (máx. 4 MB, rota a `.1`).
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodePanel.kt` — tarjeta de estado en la
   pantalla principal y en Ajustes → OpenCode CLI.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/GitHubProvisioner.kt` — estado, login/logout,

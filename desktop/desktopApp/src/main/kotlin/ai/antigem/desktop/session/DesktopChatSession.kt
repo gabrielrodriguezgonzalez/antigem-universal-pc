@@ -4,6 +4,7 @@ import ai.antigem.data.devicelink.*
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.queue.*
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.transport.Connection
 import ai.antigem.desktop.transport.OwnerService
@@ -49,8 +50,12 @@ internal suspend fun <T> withDesktopChat(
                 val journal = SessionJournal(owner, paths) { connection.value === attached }
                 journal.restore()
                 withContext(dispatcher) {
-                    val lifetime = Job(coroutineContext.job)
-                    val sessionScope = CoroutineScope(coroutineContext + lifetime)
+                    val lifetime = SupervisorJob(coroutineContext.job)
+                    val sessionScope = CoroutineScope(
+                        coroutineContext + lifetime + CoroutineExceptionHandler { _, error ->
+                            DesktopDiagnostics.report("session", error)
+                        }
+                    )
                     try {
                         val window = coroutineContext.job
                         sessionScope.launch(start = CoroutineStart.UNDISPATCHED) {

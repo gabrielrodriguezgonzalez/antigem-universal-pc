@@ -19,6 +19,7 @@ import ai.antigem.data.agent.queue.QueuePause
 import ai.antigem.data.agent.queue.QueueView
 import ai.antigem.data.media.DesktopInlineMediaCache
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.render.DesktopMediaContext
 import ai.antigem.desktop.transport.*
@@ -72,25 +73,33 @@ internal class DesktopCodexPreferences(
             for (signal in writes) {
                 val flush = pendingFlush
                 pendingFlush = null
-                if (_problem.value != null) {
-                    flush?.complete(false)
-                    continue
-                }
-                val snapshot = CodexSessionPrefs(
-                    model = _model.value,
-                    effort = _effort.value,
-                    permissionMode = _permissionMode.value,
-                    pickerProvider = picker,
-                )
-                when (val saved = file.save(revision, snapshot)) {
-                    is Access.Ready -> {
-                        revision = saved.value.revision
-                        flush?.complete(true)
-                    }
-                    is Access.Problem -> {
-                        _problem.value = saved
+                try {
+                    if (_problem.value != null) {
                         flush?.complete(false)
+                        continue
                     }
+                    val snapshot = CodexSessionPrefs(
+                        model = _model.value,
+                        effort = _effort.value,
+                        permissionMode = _permissionMode.value,
+                        pickerProvider = picker,
+                    )
+                    when (val saved = file.save(revision, snapshot)) {
+                        is Access.Ready -> {
+                            revision = saved.value.revision
+                            flush?.complete(true)
+                        }
+                        is Access.Problem -> {
+                            _problem.value = saved
+                            flush?.complete(false)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (error: Throwable) {
+                    DesktopDiagnostics.report("codex-prefs", error)
+                    _problem.value = Access.Problem.STORAGE_ERROR
+                    flush?.complete(false)
                 }
             }
         }
@@ -135,6 +144,10 @@ internal class DesktopCodexBackendHost(
     private val baseBridgeUrl: String,
     private val workspacePath: () -> String?,
 ) : CodexBackendHost {
+    override fun logWarn(tag: String, message: String) {
+        DesktopDiagnostics.report(tag, message)
+    }
+
     override val durableComposer = true
     override fun storeDataUri(dataUri: String): String = cache.storedDataUri(dataUri)
 
@@ -288,8 +301,22 @@ internal class DesktopCodexController(
             selectedWorkspace = workspace,
         )
         runJob = scope.launch(uiDispatcher) {
-            previous?.join()
-            runSession(generation, transport, workspace)
+            try {
+                previous?.join()
+                runSession(generation, transport, workspace)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                DesktopDiagnostics.report("codex-session", error)
+                if (!closed && mutable.value.open) {
+                    mutable.value = DesktopCodexSnapshot(
+                        open = true,
+                        codexState = CodexState.ERROR,
+                        status = CodexStatus(error = error.message ?: error::class.java.simpleName),
+                        selectedWorkspace = workspace,
+                    )
+                }
+            }
         }
     }
 
@@ -320,7 +347,7 @@ internal class DesktopCodexController(
         runJob = null
         commands?.close()
         commands = null
-        activeBackend?.stop()
+        runCatching { activeBackend?.stop() }
         activeBackend = null
         activeSession = null
         activePrefs = null
@@ -564,9 +591,15 @@ internal class DesktopCodexController(
 
                         val commandLoop = launch(uiDispatcher) {
                             for (cmd in cmdChannel) {
-                                cmd()
-                                ensureActive()
-                                publish()
+                                try {
+                                    cmd()
+                                    ensureActive()
+                                    publish()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("codex-command", error)
+                                }
                             }
                         }
 
@@ -603,34 +636,46 @@ internal class DesktopCodexController(
                                 session.storageError,
                                 codexPrefs.problem,
                             ).collect {
-                                publish()
-                                val rawState = backend.state.value
-                                if (backend.providersLoaded.value && rawState != CodexState.CHECKING &&
-                                    rawState != CodexState.OFFLINE && rawState != CodexState.ERROR
-                                ) {
-                                    val latest = resolveCodexAccount(rawState, backend.account.value, backend.providers.value)
-                                    if (latest == null || latest != owner.account) {
-                                        reopen = true
-                                        derivedConnection.value = Connection.Disconnected
+                                try {
+                                    publish()
+                                    val rawState = backend.state.value
+                                    if (backend.providersLoaded.value && rawState != CodexState.CHECKING &&
+                                        rawState != CodexState.OFFLINE && rawState != CodexState.ERROR
+                                    ) {
+                                        val latest = resolveCodexAccount(rawState, backend.account.value, backend.providers.value)
+                                        if (latest == null || latest != owner.account) {
+                                            reopen = true
+                                            derivedConnection.value = Connection.Disconnected
+                                        }
                                     }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("codex-publish", error)
                                 }
                             }
                         }
 
                         val toastCollector = launch(uiDispatcher) {
                             backend.toasts.collect { msg ->
-                                mutable.value = mutable.value.copy(lastToast = msg)
+                                try {
+                                    mutable.value = mutable.value.copy(lastToast = msg)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (error: Throwable) {
+                                    DesktopDiagnostics.report("codex-toast", error)
+                                }
                             }
                         }
 
                         try {
                             awaitCancellation()
                         } finally {
-                            cmdChannel.close()
+                            runCatching { cmdChannel.close() }
                             commandLoop.cancel()
                             collector.cancel()
                             toastCollector.cancel()
-                            backend.stop()
+                            runCatching { backend.stop() }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -661,7 +706,7 @@ internal class DesktopCodexController(
                     )
                 } finally {
                     watchTransport.cancel()
-                    activeBackend?.stop()
+                    runCatching { activeBackend?.stop() }
                     activeSession = null
                     activeBackend = null
                     activePrefs = null

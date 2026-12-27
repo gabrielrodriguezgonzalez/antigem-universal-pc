@@ -2,6 +2,7 @@
 // and ChatHistoryPaging.kt (GPL-3.0). Desktop keeps native wheel and selection handling.
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.render.DesktopBlockUiState
 import ai.antigem.ui.chat.*
 import ai.antigem.ui.foundation.LocalUiSelectionHost
@@ -58,7 +59,10 @@ internal fun DesktopChatFeed(
         val hasOlder = older && !feed.loading && messages.isNotEmpty()
         val request = remember(feed, top, hasOlder) { RowRequest(feed, top, hasOlder) }
         val built = if (messages.isEmpty()) null else {
-            rememberFeedSnapshot<RowRequest, DesktopFeedRows>(window, false, request) { input, previous ->
+            rememberFeedSnapshot<RowRequest, DesktopFeedRows>(
+                window, false, request,
+                onBuildError = { error -> DesktopDiagnostics.report("feed", error) },
+            ) { input, previous ->
                 DesktopFeedRows.build(input.source.messages, input.top, input.older, previous ?: warm)
             }
         }

@@ -1,5 +1,6 @@
 package ai.antigem.desktop.render
 
+import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.domain.model.ToolCall
 import ai.antigem.domain.model.ToolType
 import ai.antigem.i18n.L
@@ -22,6 +23,7 @@ import ai.antigem.ui.components.MarkdownBlock
 import ai.antigem.ui.components.MemoryBlocks
 import ai.antigem.ui.components.SafeLinkPolicy
 import ai.antigem.ui.components.TableAlignment
+import ai.antigem.ui.components.ToolOutputPreview
 import ai.antigem.ui.components.blockGap
 import ai.antigem.ui.components.blockMargin
 import ai.antigem.ui.components.bullet
@@ -109,6 +111,10 @@ internal class DesktopBlockUiState {
     val mathSourceShown = mutableStateMapOf<String, Boolean>()
     val appSelectedFile = mutableStateMapOf<String, String>()
 }
+
+/** Bounds nested <details>/thought Markdown rendering so malformed deeply nested replies cannot exhaust the stack. */
+private val LocalDesktopDetailsDepth = compositionLocalOf { 0 }
+private const val MAX_DESKTOP_DETAILS_DEPTH = 8
 
 /**
  * Renders a pre-parsed list of [MarkdownBlock]s on Desktop with zero browser engine / WebView / JCEF.
@@ -572,8 +578,21 @@ private fun DesktopDetailsBlockView(
     val expanded = uiState.detailsExpanded[blockKey] ?: block.defaultOpen
     val ink = messageInk()
     val colors = MaterialTheme.colorScheme
-    val innerBlocks = remember(block.body, expanded) {
-        if (expanded) parseMarkdownBlocks(block.body) else emptyList()
+    val depth = LocalDesktopDetailsDepth.current
+    val innerBlocks = remember(block.body, expanded, depth) {
+        if (!expanded) emptyList()
+        else if (depth >= MAX_DESKTOP_DETAILS_DEPTH) {
+            listOf(MarkdownBlock.Paragraph(block.body.take(20_000)))
+        } else {
+            try {
+                parseMarkdownBlocks(block.body)
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                DesktopDiagnostics.report("details-parse", error)
+                val text = block.body.take(20_000)
+                if (text.isBlank()) emptyList() else listOf(MarkdownBlock.Paragraph(text))
+            }
+        }
     }
     Column(
         modifier = Modifier
@@ -613,13 +632,15 @@ private fun DesktopDetailsBlockView(
         if (expanded && innerBlocks.isNotEmpty()) {
             HorizontalDivider(thickness = 0.5.dp, color = ink?.border ?: colors.outlineVariant)
             Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                DesktopMarkdownBlocks(
-                    blocks = innerBlocks,
-                    messageKey = "${blockKey}_details",
-                    uiState = uiState,
-                    onOpenFullOutput = onOpenFullOutput,
-                    renderTool = renderTool,
-                )
+                CompositionLocalProvider(LocalDesktopDetailsDepth provides depth + 1) {
+                    DesktopMarkdownBlocks(
+                        blocks = innerBlocks,
+                        messageKey = "${blockKey}_details",
+                        uiState = uiState,
+                        onOpenFullOutput = onOpenFullOutput,
+                        renderTool = renderTool,
+                    )
+                }
             }
         }
     }
@@ -661,18 +682,31 @@ internal fun DesktopCodeBlockView(
 
     var cached by remember(code, cleanLang, themeColors, shouldHighlight) {
         mutableStateOf(
-            when {
-                !shouldHighlight -> CodeBlockCache.plain(code)
-                !asyncHighlight -> CodeBlockCache.getOrCompute(code, cleanLang, themeColors)
-                else -> CodeBlockCache.getIfPresent(code, cleanLang, themeColors) ?: CodeBlockCache.plain(code)
+            try {
+                when {
+                    !shouldHighlight -> CodeBlockCache.plain(code)
+                    !asyncHighlight -> CodeBlockCache.getOrCompute(code, cleanLang, themeColors)
+                    else -> CodeBlockCache.getIfPresent(code, cleanLang, themeColors) ?: CodeBlockCache.plain(code)
+                }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                DesktopDiagnostics.report("code-highlight", error)
+                CodeBlockCache.plain(code)
             }
         )
     }
 
     LaunchedEffect(code, cleanLang, themeColors, shouldHighlight) {
         if (asyncHighlight && CodeBlockCache.getIfPresent(code, cleanLang, themeColors) == null) {
-            cached = withContext(Dispatchers.Default) {
-                CodeBlockCache.getOrCompute(code, cleanLang, themeColors)
+            try {
+                cached = withContext(Dispatchers.Default) {
+                    CodeBlockCache.getOrCompute(code, cleanLang, themeColors)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                DesktopDiagnostics.report("code-highlight-async", error)
+                cached = CodeBlockCache.plain(code)
             }
         }
     }
@@ -811,7 +845,15 @@ private fun DesktopCodeFullscreenDialog(
     val selectionHost = LocalUiSelectionHost.current
     val themeColors = SharedThemeState.colors
     var copied by remember(code) { mutableStateOf(false) }
-    val numbered = remember(code) { numberLines(code, 1) }
+    val numbered = remember(code) {
+        try {
+            numberLines(code, 1)
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            DesktopDiagnostics.report("code-number-lines", error)
+            AnnotatedString(code) to 0
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -906,10 +948,16 @@ private fun DesktopInteractiveUiFallbackCard(
     }
 
     val highlighted = remember(activeSource, activeLang, themeColors, policy.enableSyntaxHighlight) {
-        if (!policy.enableSyntaxHighlight || activeSource.length > CodeBlockCache.ASYNC_HIGHLIGHT_CHARS) {
+        try {
+            if (!policy.enableSyntaxHighlight || activeSource.length > CodeBlockCache.ASYNC_HIGHLIGHT_CHARS) {
+                CodeBlockCache.plain(activeSource).fullText
+            } else {
+                CodeBlockCache.getOrCompute(activeSource, activeLang, themeColors).fullText
+            }
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            DesktopDiagnostics.report("interactive-highlight", error)
             CodeBlockCache.plain(activeSource).fullText
-        } else {
-            CodeBlockCache.getOrCompute(activeSource, activeLang, themeColors).fullText
         }
     }
 
@@ -1064,7 +1112,15 @@ private fun DesktopMemoryChipView(
     blockKey: String,
     uiState: DesktopBlockUiState,
 ) {
-    val info = remember(block.body) { MemoryBlocks.parse(block.body) }
+    val info = remember(block.body) {
+        try {
+            MemoryBlocks.parse(block.body)
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            DesktopDiagnostics.report("memory-chip-parse", error)
+            MemoryBlocks.Info(file = "", description = "", delete = false, text = block.body.take(20_000))
+        }
+    }
     val expanded = uiState.memoryExpanded[blockKey] == true
     val selectionHost = LocalUiSelectionHost.current
     val ink = messageInk()
@@ -1284,13 +1340,26 @@ private fun DesktopThoughtCard(
     val colors = MaterialTheme.colorScheme
     val ink = messageInk()
     // Render only safe reasoning blocks inside thinking accordions (never nested interactive tools or HTML).
-    val safeBlocks = remember(block.thought, expanded) {
+    val depth = LocalDesktopDetailsDepth.current
+    val safeBlocks = remember(block.thought, expanded, depth) {
         if (!expanded) emptyList()
-        else parseMarkdownBlocks(block.thought).map { child ->
-            when (child) {
-                is MarkdownBlock.InteractiveUi -> MarkdownBlock.Code("html", child.htmlCode, complete = child.complete)
-                is MarkdownBlock.AgentTool -> MarkdownBlock.Paragraph(child.toolCall.command)
-                else -> child
+        else if (depth >= MAX_DESKTOP_DETAILS_DEPTH) {
+            val fallback = block.thought.take(20_000)
+            if (fallback.isBlank()) emptyList() else listOf(MarkdownBlock.Paragraph(fallback))
+        } else {
+            try {
+                parseMarkdownBlocks(block.thought).map { child ->
+                    when (child) {
+                        is MarkdownBlock.InteractiveUi -> MarkdownBlock.Code("html", child.htmlCode, complete = child.complete)
+                        is MarkdownBlock.AgentTool -> MarkdownBlock.Paragraph(child.toolCall.command)
+                        else -> child
+                    }
+                }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                DesktopDiagnostics.report("thought-parse", error)
+                val fallback = block.thought.take(20_000)
+                if (fallback.isBlank()) emptyList() else listOf(MarkdownBlock.Paragraph(fallback))
             }
         }
     }
@@ -1329,11 +1398,13 @@ private fun DesktopThoughtCard(
             HorizontalDivider(thickness = 0.5.dp, color = ink?.border ?: colors.outlineVariant)
             CompositionLocalProvider(LocalChatType provides ChatType.thinking) {
                 Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    DesktopMarkdownBlocks(
-                        blocks = safeBlocks,
-                        messageKey = "${blockKey}_thought",
-                        uiState = uiState,
-                    )
+                    CompositionLocalProvider(LocalDesktopDetailsDepth provides depth + 1) {
+                        DesktopMarkdownBlocks(
+                            blocks = safeBlocks,
+                            messageKey = "${blockKey}_thought",
+                            uiState = uiState,
+                        )
+                    }
                 }
             }
         }
@@ -1467,15 +1538,33 @@ internal fun DesktopRichToolOutputBody(
         return
     }
 
-    val preview = remember(output) { toolOutputPreview(output) }
-    val isDiff = remember(tool.toolType, preview.text) {
-        (tool.toolType == ToolType.EDIT_FILE || looksLikeUnifiedDiff(preview.text)) && looksLikeUnifiedDiff(preview.text)
+    val preview = remember(output) {
+        try {
+            toolOutputPreview(output)
+        } catch (error: Throwable) {
+            DesktopDiagnostics.report("tool-output-preview", error)
+            ToolOutputPreview(output.take(4_000), 1, 1, shortened = true)
+        }
     }
-    val readLang = remember(tool) { tool.readLanguage() }
+    val isDiff = remember(tool.toolType, preview.text) {
+        try {
+            (tool.toolType == ToolType.EDIT_FILE || looksLikeUnifiedDiff(preview.text)) && looksLikeUnifiedDiff(preview.text)
+        } catch (error: Throwable) {
+            DesktopDiagnostics.report("tool-output-diff-detect", error)
+            false
+        }
+    }
+    val readLang = remember(tool) {
+        try { tool.readLanguage() } catch (error: Throwable) {
+            DesktopDiagnostics.report("tool-output-read-language", error)
+            null
+        }
+    }
 
     val formatted: Pair<AnnotatedString, Boolean> = remember(
         preview.text, isDiff, readLang, expanded, themeColors, policy.enableSyntaxHighlight
     ) {
+        try {
         when {
             isDiff -> {
                 val view = diffView(preview.text) { skipped -> "⋯ $skipped unchanged lines ⋯" }
@@ -1533,6 +1622,11 @@ internal fun DesktopRichToolOutputBody(
                 }
                 AnnotatedString(shownStr) to (shownStr.length < preview.text.length)
             }
+        }
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            DesktopDiagnostics.report("tool-output-render", error)
+            AnnotatedString(preview.text.take(4_000)) to false
         }
     }
 
