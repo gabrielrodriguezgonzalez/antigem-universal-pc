@@ -453,7 +453,7 @@ internal object DesktopExtensionRuntime {
         }
         val names = servers.keys()
         while (names.hasNext()) {
-            val name = names.next()
+            val name = names.next().toString()
             if (name in desired) continue
             val existing = servers.optJSONObject(name) ?: continue
             if (!existing.optString("url").startsWith(managedPrefix)) continue
@@ -469,7 +469,7 @@ internal object DesktopExtensionRuntime {
         val managedPrefix = "http://127.0.0.1:$HOST_PORT/mcp"
         val names = servers.keys()
         while (names.hasNext()) {
-            val name = names.next()
+            val name = names.next().toString()
             if (name in desired) continue
             val existing = servers.optJSONObject(name) ?: continue
             if (!existing.optString("url").startsWith(managedPrefix)) continue
