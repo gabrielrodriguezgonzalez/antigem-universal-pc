@@ -160,7 +160,7 @@ internal fun DesktopPluginsSettingsContent(
                 runCatching { action(active) }
                     .onSuccess { notice = it }
                     .onFailure { e ->
-                        if (e is CancellationException) throw e
+                        if (e is CancellationException || e.isCancellation()) throw e
                         error = e.message ?: L.settings.webViewExtensions.pluginOperationFailed
                     }
             } finally {
@@ -280,21 +280,23 @@ internal fun DesktopPluginsSettingsContent(
             reading = true
             error = null
             try {
-                val inspected = runCatching { active.inspect(file) }
-                reading = false
-                inspected.onSuccess { manifest ->
-                    zipManifest = manifest
-                    val id = manifest.optString("id")
-                    zipConflict = if (update == null) {
-                        manager.plugins.firstOrNull {
-                            it.folderName.equals(zipFolder, ignoreCase = true) || (id.isNotBlank() && it.id == id)
-                        }
-                    } else null
-                    zipFile = file
-                }.onFailure { e ->
-                    if (e is CancellationException) throw e
+                val manifest = try {
+                    active.inspect(file)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (e.isCancellation()) return@launch
                     error = L.settings.pluginDetails.couldNotRead(e.message.orEmpty())
+                    return@launch
                 }
+                zipManifest = manifest
+                val id = manifest.optString("id")
+                zipConflict = if (update == null) {
+                    manager.plugins.firstOrNull {
+                        it.folderName.equals(zipFolder, ignoreCase = true) || (id.isNotBlank() && it.id == id)
+                    }
+                } else null
+                zipFile = file
             } finally {
                 reading = false
             }
@@ -332,7 +334,7 @@ internal fun DesktopPluginsSettingsContent(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            error = e.message
+            if (!e.isCancellation()) error = e.message
         }
     }
     LaunchedEffect(client, isRepositories) {
@@ -342,7 +344,7 @@ internal fun DesktopPluginsSettingsContent(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = e.message
+                if (!e.isCancellation()) error = e.message
             }
         }
     }
@@ -1029,7 +1031,7 @@ private fun DesktopRepoDetailsDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            error = e.message ?: e.toString()
+            if (!e.isCancellation()) error = e.message ?: e.toString()
         }
     }
     LaunchedEffect(installed?.dirPath) { before = installed?.let { DesktopPluginPermissions.installedAsks(it) } }

@@ -252,6 +252,19 @@ internal fun detailsForInstalled(plugin: DesktopPlugin): DesktopRepoPluginDetail
 
 internal fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
 
+/** Cancellation can arrive wrapped in an IllegalStateException when a composition leaves mid-request.
+ * Such errors are an expected lifecycle event, never a plugin failure to show to the user. */
+internal fun Throwable.isCancellation(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is CancellationException ||
+            current.message?.contains("coroutine was canceled", ignoreCase = true) == true
+        ) return true
+        current = current.cause
+    }
+    return false
+}
+
 /** Typed HTTP client over the bridge's authenticated local OpenCode transport, for the /api/custom-plugins endpoints.
  * Shares the exact ZIP, repository, approval and skill contracts used by the Android app. */
 internal class DesktopPluginClient(transport: OpenCodeBridgeTransport) {

@@ -786,8 +786,11 @@ class OpenCodeChatBackend(
     // ------------------------------------------------------------------ AgentChatBackend
 
     override fun startNewChat(draft: Conversation?) {
-        val id = draft?.id ?: newId("ses", descending = true)
-        val conv = draft ?: Conversation(
+        // OpenCode requires session ids starting with "ses_". Legacy desktop drafts can carry older ids;
+        // renumber them here as well so a restored draft can never fail to start a chat.
+        val id = draft?.id?.takeIf { it.startsWith("ses_") } ?: newId("ses", descending = true)
+        val safeDraft = draft?.takeIf { it.id == id } ?: draft?.copy(id = id, sessionId = id)
+        val conv = safeDraft ?: Conversation(
             id = id,
             title = "New Chat",
             modelId = _selectedModelId.value,
@@ -795,7 +798,7 @@ class OpenCodeChatBackend(
             workspaceUri = defaultWorkspaceUri(),
             agent = AgentKind.OPENCODE
         )
-        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } } ?: _selectedModelId.value
+        _selectedModelId.value = safeDraft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } } ?: _selectedModelId.value
         _variant.value = rememberedVariant(_selectedModelId.value)
         _agent.value = prefs.agent.value
         // The worker resets the transcript later. Never publish the new id with the old messages.

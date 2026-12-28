@@ -40,6 +40,7 @@ import (
 	"gemini-server/pkg/noderuntime"
 	"gemini-server/pkg/opencode"
 	"gemini-server/pkg/plugins"
+	"gemini-server/pkg/rea"
 	"gemini-server/pkg/relocate"
 	"gemini-server/pkg/runlog"
 	"gemini-server/pkg/security"
@@ -588,6 +589,9 @@ func run(options devicelink.Options, args []string) int {
 
 	// Portable Node.js runtime for the desktop extension host (plugin MCP tools and skills)
 	mux.Handle("/api/node/", noderuntime.NewManager())
+
+	// Portable REA (Reverse Engineer Anything) toolchain and its OpenCode MCP server
+	mux.Handle("/api/rea/", rea.NewManager(openCodeMgr))
 
 	// What every Claude / OpenCode / Codex / DeepSeek Harness chat waits for and how its turns end, sent to the app over /ws as it
 	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat

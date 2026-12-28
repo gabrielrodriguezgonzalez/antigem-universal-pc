@@ -182,7 +182,7 @@ compose.desktop {
             // Other formats stay listed so local macOS/Linux desktop development keeps working.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "AntiGem"
-            packageVersion = "1.0.11"
+            packageVersion = "1.0.12"
             description = "AntiGem Universal PC"
             vendor = "AntiGem"
             licenseFile.set(rootProject.file("../LICENSE"))

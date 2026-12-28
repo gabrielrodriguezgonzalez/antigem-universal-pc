@@ -101,6 +101,14 @@ internal fun DesktopShell(
     val codexSnapshot by controller.codex.state.collectAsState()
     val openCodeSnapshot by controller.openCode.state.collectAsState()
     val active = activeChat(codexSnapshot, openCodeSnapshot, controller.codex, controller.openCode)
+    // LIX home is the default surface whenever there is no populated chat and Settings is closed.
+    // It must appear on the very first frame, even before the bridge attaches or a workspace is chosen.
+    val showLixHome = !nav.isSettingsOpen &&
+        active.currentConversation == null &&
+        active.messages.isEmpty() &&
+        !active.isStreaming &&
+        active.queueView == null &&
+        !active.history.waiting
     val pinnedIds by nav.pinnedStore.ids.collectAsState()
     val surface = MaterialTheme.colorScheme.surface
     val colors = MaterialTheme.colorScheme
@@ -353,6 +361,29 @@ internal fun DesktopShell(
         val layoutMode = DesktopLayoutMode.forWidth(maxWidth.value.roundToInt())
         val panel = nav.panelState()
 
+        if (showLixHome) {
+            DesktopLixHome(
+                parent = parent,
+                controller = controller,
+                nav = nav,
+                openCode = controller.openCode,
+                snapshot = openCodeSnapshot,
+                appearance = appearance,
+                onAppearanceChange = onAppearanceChange,
+                onRetryBridge = onRetryBridge,
+                quit = {
+                    nav.requestGuardedAction(T.quit) { discard ->
+                        if (discard) active.discardCurrentDraft()
+                        quit()
+                    }
+                },
+                warning = warning,
+                notice = listOfNotNull(nav.layoutResetNotice, nav.deepLinkNotice).joinToString(" · ").ifBlank { null },
+                onDismissNotices = nav::dismissNotices,
+                layoutMode = layoutMode,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
         Column(Modifier.fillMaxSize()) {
             // Unified top bar (Eta ChatHeaderBand + ChatHeaderFrame)
             ChatHeaderBand { bandBackdrop ->
@@ -614,6 +645,7 @@ internal fun DesktopShell(
                     }
                 }
             }
+        }
         }
     }
 

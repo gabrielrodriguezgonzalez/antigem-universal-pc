@@ -123,7 +123,8 @@ internal class SessionJournal(
         val usedIds = book.entries.values.mapTo(hashSetOf()) { it.id }
         for ((key, editor) in book.entries) {
             val local = editor.local
-            if (local == null || !editor.id.startsWith("opencode-new-")) {
+            val isOpenCode = local?.agent == AgentKind.OPENCODE || editor.id.startsWith("opencode-new-")
+            if (local == null || !isOpenCode || editor.id.startsWith("ses_")) {
                 entries[key] = editor
                 continue
             }
@@ -141,7 +142,13 @@ internal class SessionJournal(
         }
         drafts = Drafts(selected, entries)
         restored = restored.map { q ->
-            val next = if (q.key.agent == AgentKind.OPENCODE) renames[q.key.chat] else null
+            if (q.key.agent != AgentKind.OPENCODE) return@map q
+            val next = renames[q.key.chat]?.takeIf { it.isNotBlank() }
+                ?: if (!q.key.chat.startsWith("ses_")) {
+                    var candidate = newId()
+                    while (!usedIds.add(candidate)) candidate = newId()
+                    candidate
+                } else null
             if (next == null) q else q.copy(key = q.key.copy(chat = next))
         }
     }

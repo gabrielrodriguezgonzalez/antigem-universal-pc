@@ -616,6 +616,61 @@ func (m *Manager) reloadQuietly(ctx context.Context) {
 	_ = m.Call(cctx, http.MethodPost, "/api/location/reload", nil, nil)
 }
 
+// PutMcp saves one OpenCode MCP server and reloads OpenCode's config. Used by the portable tool provisioners
+// (REA) so their local stdio servers appear automatically once installed.
+func (m *Manager) PutMcp(ctx context.Context, name string, cfg map[string]interface{}) error {
+	if !mcpNameRe.MatchString(name) {
+		return errors.New("invalid server name")
+	}
+	m.provMu.Lock()
+	servers, err := m.loadMcp()
+	m.provMu.Unlock()
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	servers[name] = raw
+	m.provMu.Lock()
+	err = writePrivate(m.mcpPath(), servers)
+	m.provMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := m.writeConfig(); err != nil {
+		return err
+	}
+	m.reloadQuietly(ctx)
+	return nil
+}
+
+// DeleteMcp removes one OpenCode MCP server and reloads OpenCode's config.
+func (m *Manager) DeleteMcp(ctx context.Context, name string) error {
+	m.provMu.Lock()
+	servers, err := m.loadMcp()
+	m.provMu.Unlock()
+	if err != nil {
+		return err
+	}
+	delete(servers, name)
+	m.provMu.Lock()
+	err = writePrivate(m.mcpPath(), servers)
+	m.provMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := m.setTurnedOff(ctx, "mcp", name, false); err != nil {
+		return err
+	}
+	if err := m.writeConfig(); err != nil {
+		return err
+	}
+	m.reloadQuietly(ctx)
+	return nil
+}
+
 type fetchModelsRequest struct {
 	Kind    string `json:"kind"`
 	BaseURL string `json:"base_url"`
@@ -782,6 +837,18 @@ func (m *Manager) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 
 // MCP servers the app adds (the Jarvis server, …) live in the bridge's config like the custom providers: OpenCode's own
 // "add MCP server" API keeps them only until it restarts.
+
+// HasMcp reports whether a named server is registered in the bridge's OpenCode MCP config.
+func (m *Manager) HasMcp(name string) bool {
+	m.provMu.Lock()
+	servers, err := m.loadMcp()
+	m.provMu.Unlock()
+	if err != nil {
+		return false
+	}
+	_, ok := servers[name]
+	return ok
+}
 
 func (m *Manager) mcpPath() string { return filepath.Join(m.dataDir(), "mcp_servers.json") }
 

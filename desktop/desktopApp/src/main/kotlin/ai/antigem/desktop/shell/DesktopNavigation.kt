@@ -459,6 +459,7 @@ internal class DesktopNavigationController(
         const val SETTINGS_OPENCODE = "OPENCODE"
         const val SETTINGS_PROVIDERS = "PROVIDERS"
         const val SETTINGS_PLUGINS = "PLUGINS"
+        const val SETTINGS_REA = "REA"
         const val SETTINGS_PLUGIN_REPOSITORIES = "PLUGIN_REPOSITORIES"
         const val SETTINGS_GITHUB = "GITHUB"
 
@@ -474,6 +475,7 @@ internal class DesktopNavigationController(
             SETTINGS_PROVIDERS,
             SETTINGS_PLUGINS,
             SETTINGS_PLUGIN_REPOSITORIES,
+            SETTINGS_REA,
             SETTINGS_GITHUB,
         )
     }

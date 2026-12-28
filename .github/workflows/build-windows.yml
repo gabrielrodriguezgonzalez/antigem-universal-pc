@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.11'
+      PC_VERSION: '1.0.12'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,7 +128,16 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.11:** los plugins activos y aprobados ya se ejecutan en Windows con un runtime
+            **Novedades 1.0.12:** inicio de escritorio con el diseño visual LIX (ventana redondeada,
+            rail de iconos, orbe degradado, saludo, composer y tarjetas de sugerencias) visible desde el
+            primer arranque, con OpenCode activado automáticamente al conectar el bridge local.
+            **Ajustes → Rea, ingeniería inversa** instala el kit portátil de REA para Windows (Java 21
+            headless, Node.js, `rea-agents`, `jadx-headless-mcp`, `apktool`, launcher `rea-mcp` con filtro
+            de grupos y registro MCP en OpenCode), con descargas reanudables y estado/comprobación de
+            componentes. Se corrigen la cancelación de corutinas al leer plugins, los ids de borrador
+            antiguos que impedían iniciar el chat (`ses_`) y el registro de errores de arranque del JVM.
+
+            **Incluye 1.0.11:** los plugins activos y aprobados ya se ejecutan en Windows con un runtime
             **Node.js portátil** que la app descarga automáticamente la primera vez que hace falta (descarga
             reanudable en `%LOCALAPPDATA%\AntiGem\tools\node`). El host de extensiones empaquetado carga
             solo los plugins habilitados y aprobados, y sus herramientas MCP y skills quedan registradas en
@@ -150,7 +159,7 @@ jobs:
             correcciones de 1.0.7 (`ses_` nativo) y 1.0.6 (estabilidad y log en
             `%LOCALAPPDATA%\AntiGem\logs\desktop.log`).
 
-            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys, plugins con runtime Node y nuevo inicio
-            (1.0.11). Próximas fases: terminal/editor, firma y actualizaciones.
+            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys, plugins con runtime Node,
+            inicio LIX y toolkit REA portátil (1.0.12). Próximas fases: terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

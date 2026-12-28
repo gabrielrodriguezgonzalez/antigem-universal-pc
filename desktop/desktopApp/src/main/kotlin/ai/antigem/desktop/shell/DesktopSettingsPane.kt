@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
@@ -91,6 +92,7 @@ internal fun DesktopSettingsPane(
             DesktopNavigationController.SETTINGS_OPENCODE -> L.opencode.settings.opencodeCli
             DesktopNavigationController.SETTINGS_PROVIDERS -> L.settings.agents.provider
             DesktopNavigationController.SETTINGS_PLUGINS -> L.settings.extensions.appPlugins
+            DesktopNavigationController.SETTINGS_REA -> L.desktopRea.title
             DesktopNavigationController.SETTINGS_PLUGIN_REPOSITORIES -> L.settings.webViewExtensions.repositories
             DesktopNavigationController.SETTINGS_GITHUB -> L.settings.shell.github
             else -> L.desktopNav.settingsTitle
@@ -199,6 +201,13 @@ internal fun DesktopSettingsPane(
                                 )
                                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                                 SettingsLinkRow(
+                                    icon = Icons.Outlined.Build,
+                                    title = L.desktopRea.title,
+                                    tag = "settings-link-rea",
+                                    onClick = { onNavigateSection(DesktopNavigationController.SETTINGS_REA) },
+                                )
+                                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                                SettingsLinkRow(
                                     icon = Icons.Outlined.AccountTree,
                                     title = L.settings.shell.github,
                                     tag = "settings-link-github",
@@ -241,6 +250,14 @@ internal fun DesktopSettingsPane(
                         DesktopNavigationController.SETTINGS_PLUGINS,
                         DesktopNavigationController.SETTINGS_PLUGIN_REPOSITORIES -> {
                             DesktopPluginsSettingsContent(section, workspace, parent, onNavigateSection)
+                        }
+
+                        DesktopNavigationController.SETTINGS_REA -> {
+                            DesktopReaSettingsContent(
+                                workspace = workspace,
+                                parent = parent,
+                                onOpenPlugins = { onNavigateSection(DesktopNavigationController.SETTINGS_PLUGINS) },
+                            )
                         }
 
                         DesktopNavigationController.SETTINGS_GITHUB -> {

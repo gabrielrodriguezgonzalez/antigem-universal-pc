@@ -514,7 +514,7 @@ private fun OpenCodeDropdown(
 }
 
 @Composable
-private fun OpenCodeControlsBar(
+internal fun OpenCodeControlsBar(
     snapshot: DesktopOpenCodeSnapshot,
     controller: DesktopOpenCodeController,
     onSelectWorkspace: (Project?) -> Unit,
@@ -622,23 +622,41 @@ private fun OpenCodeControlsBar(
 }
 
 @Composable
-private fun OpenCodeHomeOrb() {
+internal fun OpenCodeHomeOrb(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Box(contentAlignment = Alignment.Center) {
+    Box(modifier.size(168.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(104.dp).clip(CircleShape).background(
-                Brush.radialGradient(listOf(OpenCodeAccent.copy(alpha = 0.24f), Color.Transparent))
+            Modifier.size(168.dp).clip(CircleShape).background(
+                Brush.radialGradient(
+                    listOf(
+                        Color(0xFFB36BFF).copy(alpha = 0.22f),
+                        OpenCodeAccent.copy(alpha = 0.12f),
+                        Color.Transparent,
+                    )
+                )
             )
         )
         Box(
-            Modifier.size(64.dp).clip(CircleShape).background(
-                Brush.linearGradient(listOf(OpenCodeAccent, colors.tertiary, colors.primary))
+            Modifier.size(132.dp).clip(CircleShape).background(
+                Brush.radialGradient(listOf(Color(0xFF8B5CF6).copy(alpha = 0.24f), Color.Transparent))
+            )
+        )
+        Box(
+            Modifier.size(92.dp).clip(CircleShape).background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF6EE7B7),
+                        OpenCodeAccent,
+                        Color(0xFF7C3AED),
+                        Color(0xFFF59E0B),
+                    )
+                )
             ),
             contentAlignment = Alignment.Center,
         ) {
             AgentLogo(
                 agent = AgentKind.OPENCODE,
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(52.dp),
                 background = Color.Black,
             )
         }
@@ -646,7 +664,7 @@ private fun OpenCodeHomeOrb() {
 }
 
 @Composable
-private fun OpenCodeSuggestionCard(
+internal fun OpenCodeSuggestionCard(
     icon: ImageVector,
     title: String,
     text: String,
@@ -686,7 +704,7 @@ private fun OpenCodeSuggestionCard(
 }
 
 @Composable
-private fun OpenCodeHomeContextBanner(snapshot: DesktopOpenCodeSnapshot) {
+internal fun OpenCodeHomeContextBanner(snapshot: DesktopOpenCodeSnapshot) {
     val workspaceName = snapshot.selectedWorkspace?.name ?: C.noWorkspace
     val agentLabel = openCodeAgentLabel(snapshot.agent, snapshot.agents)
     Row(
@@ -1052,7 +1070,7 @@ private fun OpenCodeApprovalsPanel(snapshot: DesktopOpenCodeSnapshot, controller
 }
 
 @Composable
-private fun OpenCodeQueuePanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController) {
+internal fun OpenCodeQueuePanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController) {
     val view = snapshot.queueView ?: return
     val colors = MaterialTheme.colorScheme
     if (view.queue.key.chat != snapshot.currentConversation?.id) return
@@ -1126,7 +1144,7 @@ private fun OpenCodeQueuePanel(snapshot: DesktopOpenCodeSnapshot, controller: De
 
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-private fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController, parent: Component?, home: Boolean = false) {
+internal fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController, parent: Component?, home: Boolean = false) {
     val input = snapshot.input ?: return
     val editor = snapshot.editor ?: return
     if (snapshot.currentConversation?.readOnly != false || snapshot.currentConversation.id != editor.id) return

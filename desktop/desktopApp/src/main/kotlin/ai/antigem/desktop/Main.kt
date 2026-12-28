@@ -19,6 +19,12 @@ internal fun compatibleVersion() = requireNotNull(Placement::class.java.getResou
     .bufferedReader().use { it.readText().trim() }.also { require(it.isNotEmpty()) }
 
 fun main(args: Array<String>) {
+    // Capture startup and AWT/Swing thread failures before Compose mounts. Without this, a loader or
+    // Skiko initialization failure can surface from the Windows launcher only as "Failed to launch JVM".
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        runCatching { DesktopDiagnostics.report("uncaught-${thread.name}", error) }
+        error.printStackTrace()
+    }
     try {
         val roots = DesktopRoots.current()
         DesktopDiagnostics.install(roots)
@@ -160,6 +166,9 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
                     target.bridge == bridge.port() && bridge.controlToken() != null
                 ) {
                     openCode.ensureReady()
+                    // OpenCode is the primary desktop agent: bring its session up as soon as the local bridge attaches
+                    // so the LIX home composer and suggestions are immediately usable without manual setup.
+                    if (!controller.openCode.state.value.open) controller.openOpenCode()
                     val transport = controller.pluginsTransport()
                     if (transport != null && transport !== syncedPluginsFor) {
                         syncedPluginsFor = transport

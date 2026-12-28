@@ -39,6 +39,46 @@ func toolsDir() string {
 	return filepath.Join(root, "tools")
 }
 
+// NodeExePath returns the portable node.exe on Windows, or the system node on other systems.
+func NodeExePath() string { return nodeExePath() }
+
+// NpmCmdPath returns npm.cmd beside the portable Node.js executable.
+func NpmCmdPath() string {
+	node := nodeExePath()
+	if node == "" {
+		return ""
+	}
+	name := "npm"
+	if runtime.GOOS == "windows" {
+		name = "npm.cmd"
+	}
+	candidate := filepath.Join(filepath.Dir(node), name)
+	if _, err := os.Stat(candidate); err == nil {
+		return candidate
+	}
+	return ""
+}
+
+// EnsureInstalled downloads and extracts the portable Node.js runtime if it is missing.
+func EnsureInstalled(ctx context.Context, progress github.ProgressFunc) error {
+	if nodeExePath() != "" {
+		return nil
+	}
+	if runtime.GOOS != "windows" {
+		return errors.New("The portable Node.js runtime is installed only on Windows")
+	}
+	if toolsDir() == "" {
+		return errors.New("AntiGem data folder is unavailable")
+	}
+	if err := github.InstallZipTool(ctx, nodeURL, filepath.Join(toolsDir(), "node"), maxNodeZipSize, "node", progress); err != nil {
+		return fmt.Errorf("could not install Node.js: %w", err)
+	}
+	if nodeExePath() == "" {
+		return errors.New("Node.js was extracted but node.exe was not found")
+	}
+	return nil
+}
+
 func nodeExePath() string {
 	if runtime.GOOS != "windows" {
 		if p, err := exec.LookPath("node"); err == nil {
@@ -197,15 +237,10 @@ func (m *Manager) runInstall(ctx context.Context, cancel context.CancelFunc, gen
 		return
 	}
 	progress := func(p github.Progress) { m.setProgress(gen, p) }
-	dest := filepath.Join(toolsDir(), "node")
-	if err := github.InstallZipTool(ctx, nodeURL, dest, maxNodeZipSize, "node", progress); err != nil {
-		m.finish(gen, fmt.Errorf("could not install Node.js: %w", err))
+	if err := EnsureInstalled(ctx, progress); err != nil {
+		m.finish(gen, err)
 		return
 	}
 	m.setProgress(gen, github.Progress{Stage: "checking", Tool: "node", Percent: 100})
-	if nodeExePath() == "" {
-		m.finish(gen, errors.New("Node.js was extracted but node.exe was not found"))
-		return
-	}
 	m.finish(gen, nil)
 }

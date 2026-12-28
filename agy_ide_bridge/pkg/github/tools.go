@@ -220,6 +220,44 @@ func validZipFile(path string) bool {
 	return true
 }
 
+// DownloadResumable downloads a single file (a jar or script) into dest, keeping a fixed .part file so an
+// interrupted transfer resumes across retries and app updates. validate, when provided, checks the file before
+// it replaces dest.
+func DownloadResumable(ctx context.Context, url, dest string, maxSize int64, kind string, progress ProgressFunc, validate func(string) error) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	if info, err := os.Stat(dest); err == nil && info.Size() > 0 && (validate == nil || validate(dest) == nil) {
+		return nil
+	}
+	part := dest + ".part"
+	file, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := downloadArchive(ctx, url, file, maxSize, kind, progress); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if validate != nil {
+		if err := validate(part); err != nil {
+			_ = os.Remove(part)
+			return fmt.Errorf("invalid %s download: %w", kind, err)
+		}
+	}
+	if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.Rename(part, dest)
+}
+
 // InstallZipTool downloads (resumably) and extracts a portable ZIP tool into the AntiGem tools folder.
 // It is shared with the Node.js runtime installer.
 func InstallZipTool(ctx context.Context, url, dest string, maxSize int64, kind string, progress ProgressFunc) error {
@@ -597,6 +635,8 @@ func locateExtractedRoot(tmpDir, kind string) (string, error) {
 		target = "gh.exe"
 	} else if kind == "node" {
 		target = "node.exe"
+	} else if kind == "rea-java" {
+		target = "java.exe"
 	}
 	var preferred []string
 	var others []string
