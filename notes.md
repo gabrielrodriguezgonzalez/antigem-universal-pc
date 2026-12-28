@@ -8,8 +8,9 @@
 - **Arreglo:** `DesktopReaSettingsContent` usa `Modifier.fillMaxWidth()` sin scroll propio (hereda el de
   `DesktopSettingsPane`), y el bloque de salida de `doctor` pone `heightIn(max = 220.dp)` **antes** de
   `verticalScroll` para acotar la altura del contenedor desplazable.
-- **Pendiente:** compilar/publicar `pc-v1.0.13-phase6` y verificar en Windows la apertura de REA, el doctor
-  y el resto de flujos de 1.0.12.
+- **Publicado:** `pc-v1.0.13-phase6` ✅; `AntiGem-Universal-PC-1.0.13-x64.exe` (182.451.712 bytes,
+  SHA-256 `0a5c675ac8a2180f3969bbf57b40dd6046e7b44d4bde327029dc5f0ddda7f159`).
+- **Pendiente:** verificar en Windows la apertura de REA, el doctor y el resto de flujos de 1.0.12.
 
 
 ## AntiGem Universal PC (Windows): inicio LIX, REA portátil y correcciones 1.0.12
