@@ -21,8 +21,10 @@
   `SessionJournal.migrateLegacyOpenCodeDrafts` y `OpenCodeChatBackend.startNewChat` renumeran borradores
   antiguos a ids `ses_` para evitar `Expected a string starting with "ses" at ["id"]`; `Main.kt` instala un
   `UncaughtExceptionHandler` que registra fallos de arranque del JVM en `desktop.log` (antes «Failed to launch JVM»).
-- **Verificación:** CI `windows-latest` ✅; comprobar en Windows el aspecto del inicio, la instalación de REA y
-  la carga del plugin REA desde el repositorio oficial, además de la actualización sobre 1.0.11 sin borrar datos.
+- **Verificación:** CI `windows-latest` ✅ (`pc-v1.0.12-phase5`); `AntiGem-Universal-PC-1.0.12-x64.exe`
+  (182.451.712 bytes, SHA-256 `5b1435900307d1157318f32b18734774b670b1997b3eabb71c17d5ba4297176d`).
+  Pendiente comprobar en Windows el aspecto del inicio, la instalación de REA y la carga del plugin REA desde
+  el repositorio oficial, además de la actualización sobre 1.0.11 sin borrar datos.
 
 
 ## AntiGem Universal PC (Windows): runtime Node/plugins y nuevo inicio 1.0.11
