@@ -148,7 +148,7 @@ internal fun DesktopReaSettingsContent(
                 if (client == null) {
                     Text(L.desktopRea.bridgeOffline, style = MaterialTheme.typography.bodySmall, color = colors.error)
                 } else {
-                    Row(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { action("POST", "install", """{"preset":"android"}""") },
                             enabled = !installing && !busy,

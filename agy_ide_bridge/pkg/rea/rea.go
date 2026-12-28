@@ -592,6 +592,15 @@ func envBlock(env map[string]string) string {
 }
 
 func (m *Manager) launcherEnv(p paths) map[string]string {
+	groups := "all"
+	if data, err := os.ReadFile(filepath.Join(p.conf, "groups.json")); err == nil {
+		var parsed struct {
+			DefaultSelection []string `json:"defaultSelection"`
+		}
+		if json.Unmarshal(data, &parsed) == nil && len(parsed.DefaultSelection) > 0 {
+			groups = strings.Join(parsed.DefaultSelection, ",")
+		}
+	}
 	node := noderuntime.NodeExePath()
 	parts := []string{}
 	if node != "" {
@@ -605,7 +614,7 @@ func (m *Manager) launcherEnv(p paths) map[string]string {
 	return map[string]string{
 		"PATH":                          strings.Join(parts, string(os.PathListSeparator)),
 		"HOME":                          p.data,
-		"REA_GROUPS":                    "all",
+		"REA_GROUPS":                    groups,
 		"REA_MODE":                      "direct",
 		"REA_DIRECT_GROUPS":             "",
 		"REA_GROUPS_FILE":               filepath.Join(p.conf, "groups.json"),
