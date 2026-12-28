@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,10 +26,12 @@ import (
 )
 
 const (
-	NodeVersion = "22.11.0"
+	// NodeVersion is the portable Node.js LTS runtime downloaded for Windows. rea-agents@latest requires
+	// Node.js ^22.23.4 || ^24.22.1 || >=26.12.1, and DeepSeek Harness needs >=24.9.0.
+	NodeVersion = "24.24.0"
 	// Windows x64 Node.js LTS zip published by nodejs.org.
 	nodeURL        = "https://nodejs.org/dist/v" + NodeVersion + "/node-v" + NodeVersion + "-win-x64.zip"
-	maxNodeZipSize = int64(80 << 20)
+	maxNodeZipSize = int64(100 << 20)
 	installTimeout = 30 * time.Minute
 )
 
@@ -39,12 +43,19 @@ func toolsDir() string {
 	return filepath.Join(root, "tools")
 }
 
-// NodeExePath returns the portable node.exe on Windows, or the system node on other systems.
+func installDir() string { return filepath.Join(toolsDir(), "node-v"+NodeVersion) }
+
+// NodeExePath returns the portable node.exe on Windows (only when it is new enough for REA's npm package),
+// or the system node on other systems.
 func NodeExePath() string { return nodeExePath() }
+
+// AnyNodeExePath returns the best installed node.exe even if it is older than NodeVersion. It is for running
+// already-installed tools such as rea-filter.mjs while the newer runtime is still being downloaded.
+func AnyNodeExePath() string { return anyNodeExePath() }
 
 // NpmCmdPath returns npm.cmd beside the portable Node.js executable.
 func NpmCmdPath() string {
-	node := nodeExePath()
+	node := anyNodeExePath()
 	if node == "" {
 		return ""
 	}
@@ -59,7 +70,21 @@ func NpmCmdPath() string {
 	return ""
 }
 
-// EnsureInstalled downloads and extracts the portable Node.js runtime if it is missing.
+// NpmCLIPath returns npm-cli.js beside the portable Node.js executable. Running `node npm-cli.js …` avoids
+// Windows' direct .cmd execution problems (and shell quoting) that make `npm.cmd` calls flaky from Go.
+func NpmCLIPath() string {
+	node := anyNodeExePath()
+	if node == "" {
+		return ""
+	}
+	candidate := filepath.Join(filepath.Dir(node), "node_modules", "npm", "bin", "npm-cli.js")
+	if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		return candidate
+	}
+	return ""
+}
+
+// EnsureInstalled downloads and extracts the portable Node.js runtime if it is missing or older than NodeVersion.
 func EnsureInstalled(ctx context.Context, progress github.ProgressFunc) error {
 	if nodeExePath() != "" {
 		return nil
@@ -70,16 +95,18 @@ func EnsureInstalled(ctx context.Context, progress github.ProgressFunc) error {
 	if toolsDir() == "" {
 		return errors.New("AntiGem data folder is unavailable")
 	}
-	if err := github.InstallZipTool(ctx, nodeURL, filepath.Join(toolsDir(), "node"), maxNodeZipSize, "node", progress); err != nil {
-		return fmt.Errorf("could not install Node.js: %w", err)
+	// The versioned destination keeps an older tools/node (often locked by a running extension host) intact;
+	// the new runtime goes beside it and becomes the one every caller resolves.
+	if err := github.InstallZipTool(ctx, nodeURL, installDir(), maxNodeZipSize, "node-"+NodeVersion, progress); err != nil {
+		return fmt.Errorf("could not install Node.js %s: %w", NodeVersion, err)
 	}
 	if nodeExePath() == "" {
-		return errors.New("Node.js was extracted but node.exe was not found")
+		return fmt.Errorf("Node.js %s was extracted but a usable node.exe was not found", NodeVersion)
 	}
 	return nil
 }
 
-func nodeExePath() string {
+func anyNodeExePath() string {
 	if runtime.GOOS != "windows" {
 		if p, err := exec.LookPath("node"); err == nil {
 			return p
@@ -90,6 +117,35 @@ func nodeExePath() string {
 	if tools == "" {
 		return ""
 	}
+	// Fast path: the pinned versioned install.
+	for _, candidate := range []string{
+		filepath.Join(installDir(), "node.exe"),
+		filepath.Join(installDir(), "bin", "node.exe"),
+	} {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	// Any node-v* install, newest first.
+	entries, _ := os.ReadDir(tools)
+	var versioned []string
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "node-v") {
+			versioned = append(versioned, entry.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(versioned)))
+	for _, name := range versioned {
+		for _, candidate := range []string{
+			filepath.Join(tools, name, "node.exe"),
+			filepath.Join(tools, name, "bin", "node.exe"),
+		} {
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate
+			}
+		}
+	}
+	// Legacy unversioned install (22.11.0 and earlier).
 	for _, candidate := range []string{
 		filepath.Join(tools, "node", "node.exe"),
 		filepath.Join(tools, "node", "bin", "node.exe"),
@@ -99,6 +155,72 @@ func nodeExePath() string {
 		}
 	}
 	return ""
+}
+
+func nodeExePath() string {
+	if runtime.GOOS != "windows" {
+		return anyNodeExePath()
+	}
+	candidate := anyNodeExePath()
+	if candidate == "" {
+		return ""
+	}
+	// Prefer the pinned versioned install without spawning it; other paths (older versioned folders or the
+	// legacy tools/node folder) must actually report a version at least NodeVersion.
+	if strings.HasPrefix(candidate, installDir()+string(filepath.Separator)) {
+		return candidate
+	}
+	if nodeMeetsMinimum(candidate) {
+		return candidate
+	}
+	return ""
+}
+
+func nodeMeetsMinimum(exe string) bool {
+	version := nodeVersion(exe)
+	if version == "" {
+		return false
+	}
+	return versionAtLeast(version, NodeVersion)
+}
+
+func parseVersion(v string) ([3]int, bool) {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	parts := strings.Split(v, ".")
+	if len(parts) < 3 {
+		return [3]int{}, false
+	}
+	var out [3]int
+	for i := 0; i < 3; i++ {
+		part := parts[i]
+		end := 0
+		for end < len(part) && part[end] >= '0' && part[end] <= '9' {
+			end++
+		}
+		if end == 0 {
+			return [3]int{}, false
+		}
+		n, err := strconv.Atoi(part[:end])
+		if err != nil {
+			return [3]int{}, false
+		}
+		out[i] = n
+	}
+	return out, true
+}
+
+func versionAtLeast(v, min string) bool {
+	a, okA := parseVersion(v)
+	b, okB := parseVersion(min)
+	if !okA || !okB {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return true
 }
 
 type toolStatus struct {

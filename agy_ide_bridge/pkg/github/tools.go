@@ -631,12 +631,18 @@ func unzipArchive(zipPath, dest, kind string, progress ProgressFunc) error {
 
 func locateExtractedRoot(tmpDir, kind string) (string, error) {
 	target := "git.exe"
-	if kind == "gh" {
+	isNode := kind == "node" || strings.HasPrefix(kind, "node-")
+	switch {
+	case kind == "gh":
 		target = "gh.exe"
-	} else if kind == "node" {
+	case isNode:
 		target = "node.exe"
-	} else if kind == "rea-java" {
+	case kind == "rea-java":
 		target = "java.exe"
+	case kind == "rea-adb":
+		target = "adb.exe"
+	case kind == "rea-rizin":
+		target = "rizin.exe"
 	}
 	var preferred []string
 	var others []string
@@ -648,7 +654,7 @@ func locateExtractedRoot(tmpDir, kind string) (string, error) {
 			return nil
 		}
 		parent := strings.ToLower(filepath.Base(filepath.Dir(p)))
-		if (kind == "git" && parent == "cmd") || (kind == "gh" && parent == "bin") || kind == "node" {
+		if (kind == "git" && parent == "cmd") || (kind == "gh" && parent == "bin") || isNode || kind == "rea-rizin" {
 			preferred = append(preferred, p)
 		} else {
 			others = append(others, p)

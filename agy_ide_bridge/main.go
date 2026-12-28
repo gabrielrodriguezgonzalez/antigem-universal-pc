@@ -591,7 +591,10 @@ func run(options devicelink.Options, args []string) int {
 	mux.Handle("/api/node/", noderuntime.NewManager())
 
 	// Portable REA (Reverse Engineer Anything) toolchain and its OpenCode MCP server
-	mux.Handle("/api/rea/", rea.NewManager(openCodeMgr))
+	reaMgr := rea.NewManager(openCodeMgr)
+	mux.Handle("/api/rea/", reaMgr)
+	// Refresh an already-registered REA MCP config after upgrades (low-context lazy mode, new Node.js path…).
+	go reaMgr.SyncMcp()
 
 	// What every Claude / OpenCode / Codex / DeepSeek Harness chat waits for and how its turns end, sent to the app over /ws as it
 	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat

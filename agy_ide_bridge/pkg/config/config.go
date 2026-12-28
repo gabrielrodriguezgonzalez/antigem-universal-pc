@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 )
 
@@ -185,14 +186,33 @@ func ToolBinDirs() []string {
 		return nil
 	}
 	tools := filepath.Join(root, "tools")
-	return []string{
+	dirs := []string{
 		filepath.Join(tools, "git", "cmd"),
 		filepath.Join(tools, "git", "usr", "bin"),
 		filepath.Join(tools, "git", "mingw64", "bin"),
 		filepath.Join(tools, "gh", "bin"),
 		filepath.Join(tools, "opencode"),
-		filepath.Join(tools, "node"),
 	}
+	// Versioned Node.js runtimes (tools/node-v24.24.0, …), newest first, before the legacy tools/node.
+	if entries, err := os.ReadDir(tools); err == nil {
+		var versions []string
+		for _, entry := range entries {
+			if entry.IsDir() && strings.HasPrefix(entry.Name(), "node-v") {
+				versions = append(versions, entry.Name())
+			}
+		}
+		sort.Sort(sort.Reverse(sort.StringSlice(versions)))
+		for _, name := range versions {
+			dirs = append(dirs, filepath.Join(tools, name))
+		}
+	}
+	dirs = append(dirs,
+		filepath.Join(tools, "node"),
+		filepath.Join(tools, "rea", "bin"),
+		filepath.Join(tools, "rea", "adb"),
+		filepath.Join(tools, "rea", "rizin", "bin"),
+	)
+	return dirs
 }
 
 // lookPathWindows is SafeLookPath on Windows: the same home folders, then PATH, both with exec.LookPath, which

@@ -13968,9 +13968,9 @@
     "desktopHome.mic": "Entrada de voz",
     "desktopHome.voiceUnavailable": "La entrada de voz no está disponible en esta versión de escritorio. Escribe tu mensaje o adjunta un archivo de audio.",
     "desktopRea.title": "Rea, ingeniería inversa",
-    "desktopRea.intro": "Instala el kit portátil de REA para Windows (Java 21, Node.js, rea-agents, JADX, apktool) y conéctalo a OpenCode.",
+    "desktopRea.intro": "Instala el kit portátil de REA para Windows (Java 21, Node.js 24, rea-agents, JADX, apktool, adb, rizin) y conéctalo a OpenCode.",
     "desktopRea.installAndroid": "Instalar herramientas de análisis APK",
-    "desktopRea.installAll": "Instalar todos los componentes",
+    "desktopRea.installAll": "Instalar todos los componentes portátiles",
     "desktopRea.install": "Instalar",
     "desktopRea.refresh": "Actualizar",
     "desktopRea.doctor": "Ejecutar comprobación",
@@ -13985,7 +13985,8 @@
     "desktopRea.groups": "Grupos de herramientas",
     "desktopRea.toolsCount": "{count} herramientas",
     "desktopRea.progress": "Instalando {stage}…",
-    "desktopRea.externalNotice": "objdump, rizin, adb, hermes-dec, gdb y binwalk son herramientas opcionales que se instalan fuera de AntiGem en Windows.",
+    "desktopRea.externalNotice": "objdump, hermes-dec, gdb y binwalk son herramientas opcionales que se instalan fuera de AntiGem en Windows. adb, fastboot y rizin se instalan automáticamente.",
+    "desktopRea.lazyMode": "Las herramientas se ofrecen bajo demanda (rea_tools → rea_tool_info → rea_call), así REA gasta muy pocos tokens de contexto en el chat.",
     "desktopRea.bridgeOffline": "Conecta el bridge local para instalar REA."
   },
   "sources": {

@@ -37,7 +37,12 @@ const (
 	jadxURL         = "https://github.com/1013503897/jadx-headless-mcp/releases/download/v" + jadxVersion + "/" + jadxAsset
 	apktoolFallback = "3.0.3"
 	javaURL         = "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse"
+	adbURL          = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+	rizinVersion    = "0.9.1"
+	rizinURL        = "https://github.com/rizinorg/rizin/releases/download/v" + rizinVersion + "/rizin-windows-shared64-v" + rizinVersion + ".zip"
 	maxJavaZipSize  = int64(260 << 20)
+	maxAdbZipSize   = int64(80 << 20)
+	maxRizinZipSize = int64(180 << 20)
 	maxJarSize      = int64(80 << 20)
 	maxScriptSize   = int64(2 << 20)
 	installTimeout  = 45 * time.Minute
@@ -49,14 +54,13 @@ var (
 	AndroidComponents = []string{"java", "node", "rea", "jadx", "apktool", "launcher"}
 	AllComponents     = []string{"java", "node", "rea", "jadx", "apktool", "launcher", "native", "adb", "hermes", "debug", "firmware"}
 	// Optional external Windows tools that cannot be provisioned silently; status detects them on PATH.
+	// (adb and rizin are bundled portably: see installAdb/installNative.)
 	externalTools = map[string]string{
-		"native":   "objdump",
-		"adb":      "adb",
 		"hermes":   "hbc-decompiler",
 		"debug":    "gdb",
 		"firmware": "binwalk",
 	}
-	installOrder = []string{"java", "node", "rea", "jadx", "apktool", "launcher"}
+	installOrder = []string{"java", "node", "rea", "jadx", "apktool", "launcher", "native", "adb"}
 )
 
 type paths struct {
@@ -285,14 +289,27 @@ func (m *Manager) status() map[string]any {
 	if node != "" {
 		versions["node"] = toolVersion(node, []string{"--version"}, 1)
 	}
-	reaCmd := reaCmdPath(p)
-	components["rea"] = reaCmd != ""
+	components["rea"] = reaReady(p)
 	if pkg := filepath.Join(p.reaDir, "node_modules", "rea-agents", "package.json"); pkg != "" {
 		versions["rea"] = jsonField(pkg, "version")
 	}
 	components["jadx"] = isFile(filepath.Join(p.reaDir, "jadx-headless-mcp.jar"))
 	components["apktool"] = isFile(filepath.Join(p.reaDir, "apktool.jar")) && isFile(filepath.Join(p.bin, "apktool.cmd"))
 	components["launcher"] = launcherReady(p)
+	if rizin := rizinExe(p); rizin != "" {
+		components["native"] = true
+		versions["native"] = rizin
+	} else if path, err := exec.LookPath("rizin"); err == nil {
+		components["native"] = true
+		versions["native"] = path
+	}
+	if adb := adbExe(p); adb != "" {
+		components["adb"] = true
+		versions["adb"] = adb
+	} else if path, err := exec.LookPath("adb"); err == nil {
+		components["adb"] = true
+		versions["adb"] = path
+	}
 	for name, bin := range externalTools {
 		if path, err := exec.LookPath(bin); err == nil {
 			components[name] = true
@@ -310,6 +327,7 @@ func (m *Manager) status() map[string]any {
 		"installed":      components["java"] && components["node"] && components["rea"] && components["jadx"] && components["apktool"] && components["launcher"],
 		"installing":     installing,
 		"mcp_registered": m.mcpRegistered(p),
+		"mode":           "lazy",
 		"paths": map[string]string{
 			"tools": p.reaDir, "conf": p.conf, "groups": filepath.Join(p.conf, "groups.json"),
 		},
@@ -422,16 +440,30 @@ func (m *Manager) runInstall(ctx context.Context, gen int, components []string) 
 			return
 		}
 	}
-	for _, name := range components {
-		if bin, ok := externalTools[name]; ok {
-			if _, err := exec.LookPath(bin); err != nil {
-				m.finish(gen, fmt.Errorf("%s needs %s on Windows PATH (install it separately or use REA's other engines)", name, bin))
-				return
-			}
-		}
+	// Refresh the registered MCP server so it picks up the current Node.js path and lazy mode (for example
+	// after installing just the Node.js component).
+	if m.openCode != nil && launcherReady(p) && m.mcpRegistered(p) {
+		_ = m.registerMcp(ctx, p)
 	}
+	// External optional tools (objdump, hermes-dec, gdb, binwalk) are never a hard failure: they are installed
+	// outside AntiGem and the Settings page explains it. Presets install every portable component they include.
 	report(github.Progress{Stage: "checking", Tool: "rea", Percent: 100})
 	m.finish(gen, nil)
+}
+
+// SyncMcp refreshes the registered OpenCode MCP server with the current launcher environment (for example
+// after an update changes REA_MODE to the low-context lazy mode) without registering it again.
+func (m *Manager) SyncMcp() {
+	if m.openCode == nil {
+		return
+	}
+	p, err := currentPaths()
+	if err != nil || !launcherReady(p) || !m.openCode.HasMcp(mcpServerName) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_ = m.registerMcp(ctx, p)
 }
 
 func (m *Manager) installStep(ctx context.Context, p paths, step string, report github.ProgressFunc) error {
@@ -450,25 +482,44 @@ func (m *Manager) installStep(ctx context.Context, p paths, step string, report 
 	case "node":
 		return noderuntime.EnsureInstalled(ctx, report)
 	case "rea":
-		return m.installRea(ctx, p)
+		return m.installRea(ctx, p, report)
 	case "jadx":
 		return m.installJar(ctx, jadxURL, filepath.Join(p.reaDir, jadxAsset), filepath.Join(p.reaDir, "jadx-headless-mcp.jar"), "rea-jadx", report)
 	case "apktool":
 		return m.installApktool(ctx, p, report)
 	case "launcher":
 		return m.installLauncher(ctx, p, report)
+	case "native":
+		return m.installNative(ctx, p, report)
+	case "adb":
+		return m.installAdb(ctx, p, report)
 	}
 	return fmt.Errorf("unknown step %q", step)
 }
 
-func (m *Manager) installRea(ctx context.Context, p paths) error {
-	node := noderuntime.NodeExePath()
-	npm := noderuntime.NpmCmdPath()
-	if node == "" || npm == "" {
-		return errors.New("Node.js runtime is required; install the 'node' step first")
+func (m *Manager) installRea(ctx context.Context, p paths, report github.ProgressFunc) error {
+	if reaReady(p) {
+		return nil
 	}
-	cmd := exec.CommandContext(ctx, npm, "install", "-g", "rea-agents@latest",
-		"--prefix", p.reaDir, "--no-fund", "--no-audit")
+	// Even when only this component is requested, make sure the portable Node.js is the current one:
+	// rea-agents@latest refuses older releases (the 22.11.0 runtime shipped in 1.0.11–1.0.13 cannot install it).
+	if err := noderuntime.EnsureInstalled(ctx, report); err != nil {
+		return err
+	}
+	node := noderuntime.NodeExePath()
+	if node == "" {
+		return errors.New("Node.js runtime is required to install rea-agents")
+	}
+	args := []string{"install", "-g", "rea-agents@latest", "--prefix", p.reaDir, "--no-fund", "--no-audit"}
+	var cmd *exec.Cmd
+	if cli := noderuntime.NpmCLIPath(); cli != "" {
+		// Running npm's JavaScript entry point with node.exe avoids Windows' unreliable direct .cmd execution.
+		cmd = exec.CommandContext(ctx, node, append([]string{cli}, args...)...)
+	} else if npm := noderuntime.NpmCmdPath(); npm != "" {
+		cmd = exec.CommandContext(ctx, "cmd.exe", "/C", npm, args...)
+	} else {
+		return errors.New("npm was not found beside the portable Node.js runtime")
+	}
 	cmd.Env = append(os.Environ(),
 		"PATH="+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"npm_config_prefix="+p.reaDir,
@@ -476,10 +527,42 @@ func (m *Manager) installRea(ctx context.Context, p paths) error {
 	procgroup.HideConsole(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("npm install failed: %s", strings.TrimSpace(string(out)))
+		message := strings.TrimSpace(string(out))
+		if len(message) > 1800 {
+			message = message[len(message)-1800:]
+		}
+		return fmt.Errorf("npm install rea-agents failed: %s", message)
 	}
-	if reaCmdPath(p) == "" {
-		return errors.New("rea.cmd was not created by npm")
+	if !reaReady(p) {
+		return errors.New("npm finished but rea-agents or its rea.cmd shim is missing")
+	}
+	return nil
+}
+
+func (m *Manager) installNative(ctx context.Context, p paths, report github.ProgressFunc) error {
+	if rizinExe(p) != "" {
+		return nil
+	}
+	dest := filepath.Join(p.reaDir, "rizin")
+	if err := github.InstallZipTool(ctx, rizinURL, dest, maxRizinZipSize, "rea-rizin", report); err != nil {
+		return fmt.Errorf("could not install rizin: %w", err)
+	}
+	if rizinExe(p) == "" {
+		return errors.New("rizin was extracted but rizin.exe was not found")
+	}
+	return nil
+}
+
+func (m *Manager) installAdb(ctx context.Context, p paths, report github.ProgressFunc) error {
+	if adbExe(p) != "" {
+		return nil
+	}
+	dest := filepath.Join(p.reaDir, "adb")
+	if err := github.InstallZipTool(ctx, adbURL, dest, maxAdbZipSize, "rea-adb", report); err != nil {
+		return fmt.Errorf("could not install Android platform-tools (adb/fastboot): %w", err)
+	}
+	if adbExe(p) == "" {
+		return errors.New("platform-tools were extracted but adb.exe was not found")
 	}
 	return nil
 }
@@ -526,6 +609,9 @@ func (m *Manager) installApktool(ctx context.Context, p paths, report github.Pro
 }
 
 func (m *Manager) installLauncher(ctx context.Context, p paths, report github.ProgressFunc) error {
+	if err := noderuntime.EnsureInstalled(ctx, report); err != nil {
+		return err
+	}
 	filterPath := filepath.Join(p.reaDir, "rea-filter.mjs")
 	groupsPath := filepath.Join(p.reaDir, "groups.default.json")
 	if err := github.DownloadResumable(ctx, scriptsBase+"rea-filter.mjs", filterPath, maxScriptSize, "rea-filter", report, nil); err != nil {
@@ -601,25 +687,25 @@ func (m *Manager) launcherEnv(p paths) map[string]string {
 			groups = strings.Join(parsed.DefaultSelection, ",")
 		}
 	}
-	node := noderuntime.NodeExePath()
+	node := noderuntime.AnyNodeExePath()
 	parts := []string{}
 	if node != "" {
 		parts = append(parts, filepath.Dir(node))
 	}
-	parts = append(parts, p.reaDir, p.bin)
+	parts = append(parts, p.reaDir, p.bin, filepath.Join(p.reaDir, "adb"), filepath.Join(p.reaDir, "rizin", "bin"))
 	if java := javaExe(p); java != "" {
 		parts = append(parts, filepath.Dir(java))
 	}
 	parts = append(parts, os.Getenv("PATH"))
 	return map[string]string{
-		"PATH":                          strings.Join(parts, string(os.PathListSeparator)),
-		"HOME":                          p.data,
-		"REA_GROUPS":                    groups,
-		"REA_MODE":                      "direct",
-		"REA_DIRECT_GROUPS":             "",
-		"REA_GROUPS_FILE":               filepath.Join(p.conf, "groups.json"),
-		"REA_JADX_MCP_JAR":              filepath.Join(p.reaDir, "jadx-headless-mcp.jar"),
-		"REA_APKTOOL_COMMAND":           filepath.Join(p.bin, "apktool.cmd"),
+		"PATH":              strings.Join(parts, string(os.PathListSeparator)),
+		"HOME":              p.data,
+		"REA_GROUPS":        groups,
+		"REA_MODE":          "lazy",
+		"REA_DIRECT_GROUPS": "",
+		"REA_GROUPS_FILE":   filepath.Join(p.conf, "groups.json"),
+		"REA_JADX_MCP_JAR":  filepath.Join(p.reaDir, "jadx-headless-mcp.jar"),
+		"REA_APKTOOL_COMMAND": filepath.Join(p.bin, "apktool.cmd"),
 		"REA_MCP_OUTPUT_SCHEMA_PROFILE": "off",
 	}
 }
@@ -628,7 +714,7 @@ func (m *Manager) registerMcp(ctx context.Context, p paths) error {
 	if m.openCode == nil {
 		return nil
 	}
-	node := noderuntime.NodeExePath()
+	node := noderuntime.AnyNodeExePath()
 	filter := filepath.Join(p.reaDir, "rea-filter.mjs")
 	if node == "" || !isFile(filter) {
 		return errors.New("Node.js and rea-filter.mjs are required")
@@ -643,7 +729,7 @@ func (m *Manager) registerMcp(ctx context.Context, p paths) error {
 }
 
 func (m *Manager) runFilter(ctx context.Context, p paths, args []string, timeout time.Duration) (string, error) {
-	node := noderuntime.NodeExePath()
+	node := noderuntime.AnyNodeExePath()
 	filter := filepath.Join(p.reaDir, "rea-filter.mjs")
 	if node == "" || !isFile(filter) {
 		return "", errors.New("Install the REA launcher first")
@@ -735,6 +821,34 @@ func reaCmdPath(p paths) string {
 	for _, candidate := range []string{
 		filepath.Join(p.reaDir, "rea.cmd"),
 		filepath.Join(p.reaDir, "node_modules", ".bin", "rea.cmd"),
+	} {
+		if isFile(candidate) {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func reaReady(p paths) bool {
+	return reaCmdPath(p) != "" && isFile(filepath.Join(p.reaDir, "node_modules", "rea-agents", "package.json"))
+}
+
+func rizinExe(p paths) string {
+	for _, candidate := range []string{
+		filepath.Join(p.reaDir, "rizin", "bin", "rizin.exe"),
+		filepath.Join(p.reaDir, "rizin", "rizin.exe"),
+	} {
+		if isFile(candidate) {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func adbExe(p paths) string {
+	for _, candidate := range []string{
+		filepath.Join(p.reaDir, "adb", "adb.exe"),
+		filepath.Join(p.reaDir, "adb", "platform-tools", "adb.exe"),
 	} {
 		if isFile(candidate) {
 			return candidate

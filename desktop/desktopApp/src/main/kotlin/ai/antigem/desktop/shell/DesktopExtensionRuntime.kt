@@ -47,6 +47,9 @@ internal data class DesktopExtensionRuntimeState(
 internal object DesktopExtensionRuntime {
     private const val HOST_PORT = 8865
     private const val HOST_BRIDGE_PORT = 1234
+    // Must match agy_ide_bridge/pkg/noderuntime.NodeVersion: rea-agents@latest requires Node.js 24.22.1+.
+    private const val NODE_VERSION = "24.24.0"
+    private const val MIN_NODE_VERSION = "24.24.0"
     private val RUNTIME_FILES = listOf(
         "browser-api.mjs",
         "chrome-api.mjs",
@@ -162,8 +165,31 @@ internal object DesktopExtensionRuntime {
 
     private fun nodeExe(roots: DesktopRoots = requireRoots()): Path? {
         if (DesktopOS.current() == DesktopOS.WINDOWS) {
-            val candidate = roots.data.resolve("tools").resolve("node").resolve("node.exe")
-            return candidate.takeIf { Files.isRegularFile(it) }
+            val tools = roots.data.resolve("tools")
+            val pinned = listOf(
+                tools.resolve("node-v$NODE_VERSION").resolve("node.exe"),
+                tools.resolve("node-v$NODE_VERSION").resolve("bin").resolve("node.exe"),
+            ).firstOrNull { Files.isRegularFile(it) }
+            if (pinned != null) return pinned
+            val versioned = runCatching {
+                val dirs = ArrayList<Path>()
+                Files.newDirectoryStream(tools).use { stream ->
+                    for (entry in stream) {
+                        if (Files.isDirectory(entry) && entry.fileName.toString().startsWith("node-v")) dirs += entry
+                    }
+                }
+                dirs.sortedByDescending { it.fileName.toString() }
+                    .flatMap { dir -> listOf(dir.resolve("node.exe"), dir.resolve("bin").resolve("node.exe")) }
+                    .filter { Files.isRegularFile(it) }
+            }.getOrDefault(emptyList())
+            versioned.firstOrNull { nodeVersionOk(it) }?.let { return it }
+            // Legacy tools/node (22.11.0 in 1.0.11–1.0.13): only use it if it is already new enough.
+            val legacy = listOf(
+                tools.resolve("node").resolve("node.exe"),
+                tools.resolve("node").resolve("bin").resolve("node.exe"),
+            ).firstOrNull { Files.isRegularFile(it) && nodeVersionOk(it) }
+            if (legacy != null) return legacy
+            return null
         }
         val path = System.getenv("PATH").orEmpty()
         for (dir in path.split(File.pathSeparator)) {
@@ -174,11 +200,35 @@ internal object DesktopExtensionRuntime {
         return null
     }
 
+    private fun nodeVersionOk(exe: Path): Boolean = versionAtLeast(nodeVersion(exe), MIN_NODE_VERSION)
+
+    private fun versionParts(value: String): List<Int>? {
+        val clean = value.trim().removePrefix("v")
+        val parts = clean.split(".")
+        if (parts.size < 3) return null
+        val out = ArrayList<Int>(3)
+        for (i in 0 until 3) {
+            val digits = parts[i].takeWhile { it.isDigit() }
+            val number = digits.toIntOrNull() ?: return null
+            out += number
+        }
+        return out
+    }
+
+    private fun versionAtLeast(value: String, minimum: String): Boolean {
+        val a = versionParts(value) ?: return false
+        val b = versionParts(minimum) ?: return false
+        for (i in 0 until 3) {
+            if (a[i] != b[i]) return a[i] > b[i]
+        }
+        return true
+    }
+
     private suspend fun ensureNode() {
         val root = requireRoots()
         val existing = nodeExe(root)
         if (existing != null) {
-            val version = if (state.nodeVersion.isBlank()) nodeVersion(existing) else state.nodeVersion
+            val version = nodeVersion(existing).ifBlank { state.nodeVersion }
             state = state.copy(nodeInstalled = true, nodeVersion = version, installingNode = false)
             return
         }

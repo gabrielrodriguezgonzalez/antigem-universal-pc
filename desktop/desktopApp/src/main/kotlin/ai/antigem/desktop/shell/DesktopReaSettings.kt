@@ -43,12 +43,13 @@ private val REA_LABELS = mapOf(
     "jadx" to "jadx-headless-mcp",
     "apktool" to "apktool",
     "launcher" to "rea-mcp launcher",
-    "native" to "objdump / rizin",
-    "adb" to "adb",
+    "native" to "rizin (native code)",
+    "adb" to "adb / fastboot",
     "hermes" to "hermes-dec",
     "debug" to "gdb",
     "firmware" to "binwalk",
 )
+private val REA_EXTERNAL_COMPONENTS = setOf("hermes", "debug", "firmware")
 
 private class ReaClient(transport: OpenCodeBridgeTransport) {
     private val http = transport.httpClient.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
@@ -186,7 +187,7 @@ internal fun DesktopReaSettingsContent(
                 REA_COMPONENTS.forEach { key ->
                     val isInstalled = installed?.optBoolean(key) == true
                     val version = versions?.optString(key).orEmpty()
-                    val external = key in setOf("native", "adb", "hermes", "debug", "firmware")
+                    val external = key in REA_EXTERNAL_COMPONENTS
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 42.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -221,6 +222,7 @@ internal fun DesktopReaSettingsContent(
                 Text(L.desktopRea.groups, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 val count = groups?.length() ?: 0
                 if (count > 0) Text(L.desktopRea.toolsCount(count), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(L.desktopRea.lazyMode, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 SettingsLinkRow(
                     icon = Icons.Outlined.Tune,
                     title = L.settings.rea.editToolGroups,
