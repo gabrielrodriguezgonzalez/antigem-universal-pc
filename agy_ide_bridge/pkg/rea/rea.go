@@ -516,7 +516,7 @@ func (m *Manager) installRea(ctx context.Context, p paths, report github.Progres
 		// Running npm's JavaScript entry point with node.exe avoids Windows' unreliable direct .cmd execution.
 		cmd = exec.CommandContext(ctx, node, append([]string{cli}, args...)...)
 	} else if npm := noderuntime.NpmCmdPath(); npm != "" {
-		cmd = exec.CommandContext(ctx, "cmd.exe", "/C", npm, args...)
+		cmd = exec.CommandContext(ctx, "cmd.exe", append([]string{"/C", npm}, args...)...)
 	} else {
 		return errors.New("npm was not found beside the portable Node.js runtime")
 	}
