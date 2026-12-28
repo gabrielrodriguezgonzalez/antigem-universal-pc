@@ -304,7 +304,9 @@ internal object DesktopExtensionRuntime {
                 if (!command.contains("extension-host.mjs") || !command.contains(HOST_PORT.toString())) return@forEach
                 if (!handle.isAlive) return@forEach
                 handle.destroy()
-                if (!handle.waitFor(2, TimeUnit.SECONDS)) handle.destroyForcibly()
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                while (handle.isAlive && System.nanoTime() < deadline) Thread.sleep(50)
+                if (handle.isAlive) handle.destroyForcibly()
             }
         }
     }
