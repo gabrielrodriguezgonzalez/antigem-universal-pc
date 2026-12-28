@@ -175,7 +175,7 @@ internal object DesktopExtensionRuntime {
                 val dirs = ArrayList<Path>()
                 Files.newDirectoryStream(tools).use { stream ->
                     for (entry in stream) {
-                        if (Files.isDirectory(entry) && entry.fileName.toString().startsWith("node-v")) dirs += entry
+                        if (Files.isDirectory(entry) && entry.fileName.toString().startsWith("node-v")) dirs.add(entry)
                     }
                 }
                 dirs.sortedByDescending { it.fileName.toString() }
