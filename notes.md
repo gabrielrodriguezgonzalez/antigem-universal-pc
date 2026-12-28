@@ -1,5 +1,30 @@
 # Project Notes & Deferred Fixes
 
+## AntiGem Universal PC (Windows): inicio LIX, REA portátil y correcciones 1.0.12
+
+- **Status:** Added in `pc-v1.0.12-phase5`, built in GitHub Actions (`packageVersion` y `exePackageVersion` 1.0.12).
+- **Inicio LIX visible desde el primer frame:** `DesktopLixHome.kt` dibuja la ventana/card oscura redondeada,
+  rail de iconos, orbe degradado central, saludo (`desktopHome.*`), composer y tres tarjetas de sugerencias.
+  `DesktopShell.kt` lo muestra siempre que no hay chat con mensajes ni Ajustes abiertos; `Main.kt` abre
+  automáticamente OpenCode al adjuntar el bridge local para que el composer y las sugerencias estén activos
+  sin pasar por la pantalla anterior. El rail y el drawer de historial reutilizan la navegación existente.
+- **REA en Windows:** `agy_ide_bridge/pkg/rea/rea.go` expone `/api/rea/status|install|tools|groups|doctor|mcp|uninstall`
+  y provisiona (descargas reanudables `.part`, igual que git/gh/Node) Java 21 headless de Adoptium, Node.js,
+  `rea-agents` (npm), `jadx-headless-mcp-0.8.0-all.jar`, `apktool.jar`, `rea-filter.mjs` y `groups.default.json`
+  desde `antigem/antigem_plugins@main`, parcheando los `spawn("rea", ...)` a `rea.cmd` con `shell: true`.
+  Genera `rea-mcp.cmd` y `rea-shell.cmd` con el entorno REA y registra el servidor MCP `rea` en OpenCode
+  (`PUT /api/opencode/mcp/rea`) respetando `defaultSelection` de `groups.json`. `DesktopReaSettings.kt`
+  añade **Ajustes → Rea, ingeniería inversa** con instalación por preset/componente, progreso, estado,
+  grupos, `doctor` y registro MCP. El repositorio oficial `antigem/antigem_plugins` ya está por defecto en
+  **Ajustes → Repositorios**.
+- **Correcciones:** `Throwable.isCancellation()` detecta cancelaciones envueltas al inspeccionar/instalar plugins;
+  `SessionJournal.migrateLegacyOpenCodeDrafts` y `OpenCodeChatBackend.startNewChat` renumeran borradores
+  antiguos a ids `ses_` para evitar `Expected a string starting with "ses" at ["id"]`; `Main.kt` instala un
+  `UncaughtExceptionHandler` que registra fallos de arranque del JVM en `desktop.log` (antes «Failed to launch JVM»).
+- **Verificación:** CI `windows-latest` ✅; comprobar en Windows el aspecto del inicio, la instalación de REA y
+  la carga del plugin REA desde el repositorio oficial, además de la actualización sobre 1.0.11 sin borrar datos.
+
+
 ## AntiGem Universal PC (Windows): runtime Node/plugins y nuevo inicio 1.0.11
 
 - **Status:** Added in `pc-v1.0.11-phase4`, built in GitHub Actions.
