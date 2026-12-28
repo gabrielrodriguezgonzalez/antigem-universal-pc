@@ -201,7 +201,7 @@ compose.desktop {
                 menuGroup = "AntiGem"
                 // Stable across releases so the installer upgrades an existing installation in place.
                 upgradeUuid = "da72d0a0-bee6-4012-946e-c6dac5e0b869"
-                exePackageVersion = "1.0.11"
+                exePackageVersion = "1.0.12"
             }
         }
     }
