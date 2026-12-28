@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.9'
+      PC_VERSION: '1.0.10'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,20 +128,23 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.9:** nueva sección **Ajustes → Plugins**, compatible con los plugins de la app
-            Android y gestionada internamente a través del puente local: instalar/actualizar desde ZIP o
-            repositorios de GitHub (incluidos `antigem/antigem_plugins` y `dipeshkrydv/antigem_plugins`),
-            buscar por nombre/ID/descripción, ver permisos, herramientas y habilidades antes de instalar,
-            aprobar activación, activar/desactivar, recargar, exportar ZIP y eliminar. Los repositorios
-            añadidos se guardan en `%LOCALAPPDATA%\AntiGem`. Los plugins se instalan en `~/extensions`
-            con el mismo contrato y progreso de descarga que en Android; la ejecución de scripts de
-            navegador y herramientas MCP de extensiones requiere un host Node.js no incluido en esta compilación.
+            **Novedades 1.0.10:** corrige la sección **Ajustes → Plugins** en Windows. El cliente del
+            puente se recreaba en cada recomposición y cancelaba las peticiones, mostrando “The coroutine
+            was canceled because it left the composition” al cargar repositorios, ver detalles, instalar o
+            actualizar plugins. Ahora el transporte se reutiliza mientras el puente siga conectado, las
+            cancelaciones de Compose ya no se tratan como errores y la instalación/actualización desde
+            repositorio muestra correctamente los permisos añadidos y el mensaje de cancelación.
+
+            Incluye la sección completa de 1.0.9: instalar/actualizar desde ZIP o repositorios de GitHub
+            (oficiales `antigem/antigem_plugins` y `dipeshkrydv/antigem_plugins`), búsqueda, permisos,
+            herramientas y habilidades antes de instalar, aprobación, activar/desactivar, recargar,
+            exportar ZIP y eliminar. Los repositorios añadidos se guardan en `%LOCALAPPDATA%\AntiGem`.
 
             Mantiene 1.0.8 (**Ajustes → Proveedores**, API keys y cuentas de modelos), las correcciones de
             1.0.7 (chats nuevos con `ses_` nativo y migración de borradores), 1.0.6 (estabilidad, log en
             `%LOCALAPPDATA%\AntiGem\logs\desktop.log`) y el chat completo de 1.0.5.
 
-            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys y plugins/repositorios (1.0.9).
+            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys y plugins/repositorios (1.0.10).
             Próximas fases: terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

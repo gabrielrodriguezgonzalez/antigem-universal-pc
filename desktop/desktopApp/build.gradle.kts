@@ -179,7 +179,7 @@ compose.desktop {
             // Other formats stay listed so local macOS/Linux desktop development keeps working.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "AntiGem"
-            packageVersion = "1.0.9"
+            packageVersion = "1.0.10"
             description = "AntiGem Universal PC"
             vendor = "AntiGem"
             licenseFile.set(rootProject.file("../LICENSE"))
@@ -198,7 +198,7 @@ compose.desktop {
                 menuGroup = "AntiGem"
                 // Stable across releases so the installer upgrades an existing installation in place.
                 upgradeUuid = "da72d0a0-bee6-4012-946e-c6dac5e0b869"
-                exePackageVersion = "1.0.9"
+                exePackageVersion = "1.0.10"
             }
         }
     }

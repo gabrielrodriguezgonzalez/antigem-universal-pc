@@ -1,5 +1,20 @@
 # Project Notes & Deferred Fixes
 
+## AntiGem Universal PC (Windows): corrección de Plugins 1.0.10
+
+- **Status:** Fixed in `pc-v1.0.10-phase4`, built in GitHub Actions.
+- **Bug:** las tarjetas de repositorio y los diálogos de instalar/actualizar mostraban
+  “The coroutine was canceled because it left the composition”. `WorkspaceController.pluginsTransport()`
+  devolvía una instancia nueva de `OpenCodeBridgeTransport` en cada recomposición, así que
+  `remember(transport)` recreaba `DesktopPluginClient` y `LaunchedEffect(client, …)` cancelaba
+  continuamente las peticiones; `runCatching` capturaba `CancellationException` y la mostraba como error.
+- **Fix:** transporte cacheado por `BridgeGeneration` en `WorkspaceController`; el contenido de Plugins
+  observa `workspace.state` para reconectar cuando el puente se adjunta; todas las rutas asíncronas
+  (`runOperation`, `pickZip`, `installZip`, `DesktopRepoDetailsDialog`, `DesktopPluginRepositories.refresh/install`
+  y efectos de carga) relanzan `CancellationException` y solo muestran errores reales. `init()` de repositorios
+  ya no muta estado durante la composición. La confirmación de instalación desde repositorio muestra permisos
+  añadidos reales y distingue instalación de actualización.
+
 ## AntiGem Universal PC (Windows): plugins y repositorios 1.0.9
 
 - **Status:** Added in `pc-v1.0.9-phase4`, built in GitHub Actions.

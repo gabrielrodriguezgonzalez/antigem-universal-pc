@@ -20,7 +20,7 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 4.1 | Corrección del cierre inesperado durante respuestas largas y log de errores (`%LOCALAPPDATA%\AntiGem\logs\desktop.log`) | ✅ (1.0.6, compilado en Actions) |
 | 4.2 | Chat OpenCode operativo en conversaciones nuevas (`ses_` nativo y migración de borradores antiguos) | ✅ (1.0.7, compilado en Actions) |
 | 4.3 | **Ajustes → Proveedores**: API keys/OAuth/cuentas de otros proveedores, modelos activables y proveedores personalizados compatibles (como Android) | ✅ (1.0.8, compilado en Actions) |
-| 4.4 | **Ajustes → Plugins**: instalación interna desde ZIP o repositorios de GitHub, búsqueda, permisos, aprobación, actualización, exportación y eliminación (compatible con Android) | ✅ (1.0.9, compilado en Actions) |
+| 4.4 | **Ajustes → Plugins**: instalación interna desde ZIP o repositorios de GitHub, búsqueda, permisos, aprobación, actualización, exportación y eliminación (compatible con Android) | ✅ (1.0.9/1.0.10, compilado en Actions) |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
 

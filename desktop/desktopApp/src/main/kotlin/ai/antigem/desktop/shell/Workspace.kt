@@ -114,6 +114,8 @@ internal class WorkspaceController(
     private var closed = false
     private var settingsClientGeneration: BridgeGeneration? = null
     private var settingsClient: OpenCodeBridgeClient? = null
+    private var pluginsTransportGeneration: BridgeGeneration? = null
+    private var cachedPluginsTransport: OpenCodeBridgeTransport? = null
 
     /**
      * Client for OpenCode settings pages (providers, credentials, custom endpoints) that works without an open chat.
@@ -130,11 +132,17 @@ internal class WorkspaceController(
         return settingsClient
     }
 
-    /** Authenticated local bridge transport for settings sections that talk to bridge APIs directly (plugins). */
+    /** Authenticated local bridge transport for settings sections that talk to bridge APIs directly (plugins).
+     * Cached per bridge generation so Compose `remember`/`LaunchedEffect` keys stay stable across recompositions. */
     fun pluginsTransport(): OpenCodeBridgeTransport? {
         val transport = slot ?: return null
         val attached = transport.state.value as? Connection.Attached ?: return null
-        return (attached.service as? BridgeGeneration)?.openCodeTransport()
+        val bridge = attached.service as? BridgeGeneration ?: return null
+        if (pluginsTransportGeneration !== bridge || cachedPluginsTransport == null) {
+            pluginsTransportGeneration = bridge
+            cachedPluginsTransport = bridge.openCodeTransport()
+        }
+        return cachedPluginsTransport
     }
 
     /** Cancels a provider sign-in attempt on the bridge even if its dialog is already gone. */

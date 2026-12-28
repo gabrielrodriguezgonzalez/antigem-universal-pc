@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,7 @@ import javax.imageio.ImageIO
 import javax.swing.JFileChooser
 import javax.swing.JOptionPane
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,7 +107,8 @@ internal fun DesktopPluginsSettingsContent(
     onNavigateSection: (String) -> Unit,
 ) {
     val isRepositories = section == DesktopNavigationController.SETTINGS_PLUGIN_REPOSITORIES
-    val transport = workspace.pluginsTransport()
+    val ws by workspace.state.collectAsState()
+    val transport = remember(ws) { workspace.pluginsTransport() }
     val client = remember(transport) { transport?.let(::DesktopPluginClient) }
     val manager = remember { DesktopPluginManager() }
     val scope = rememberCoroutineScope()
@@ -153,10 +156,16 @@ internal fun DesktopPluginsSettingsContent(
         scope.launch {
             error = null
             notice = null
-            runCatching { action(active) }
-                .onSuccess { notice = it }
-                .onFailure { error = it.message ?: L.settings.webViewExtensions.pluginOperationFailed }
-            busy = false
+            try {
+                runCatching { action(active) }
+                    .onSuccess { notice = it }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        error = e.message ?: L.settings.webViewExtensions.pluginOperationFailed
+                    }
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -180,6 +189,8 @@ internal fun DesktopPluginsSettingsContent(
             c.commit(result.plugin.folderName)
             manager.refresh(c)
             DesktopPluginRepositories.refreshAll(c)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             c.restore(result.plugin.folderName)
             throw e
@@ -193,15 +204,19 @@ internal fun DesktopPluginsSettingsContent(
 
     fun installFromRepo(repo: DesktopPluginRepo, plugin: DesktopRepoPlugin, folder: String, updateId: String?, asNew: Boolean, shown: DesktopRepoPluginDetails?) =
         runOperation { c ->
+            val previous = manager.plugins.firstOrNull { it.id == updateId }
             val installed = DesktopPluginRepositories.install(c, repo, plugin, folder, updateId, asNew).plugin
             if (shown != null && !DesktopPluginPermissions.approvedInDialog(installed, shown)) {
-                val added = ((shown.permissions + shown.hostPermissions).filter {
-                    it !in installed.permissions && it !in shown.permissions
-                }).distinct()
+                val shownAsks = (shown.permissions + shown.hostPermissions + shown.sites.map { "content:$it" }).toSet()
+                val added = DesktopPluginPermissions.installedAsks(installed).filter { it !in shownAsks }.distinct()
                 val asks = installed.permissions.joinToString(", ").ifBlank { L.browser.extensionManager.nothingExtra }
                 val ok = askDesktopConfirm(
                     parent = parent,
-                    title = L.browser.extensionManager.installName(installed.name),
+                    title = if (previous != null && previous.version != installed.version) {
+                        L.browser.extensionManager.updateNameFromFromToTo(installed.name, previous.version, installed.version)
+                    } else {
+                        L.browser.extensionManager.installName(installed.name)
+                    },
                     message = buildString {
                         append(L.desktopPlugins.installConfirmBody(installed.name, DesktopPluginVersions.label(installed.version), asks))
                         if (added.isNotEmpty()) append("\n\n").append(L.browser.extensionManager.newPermissionsPermissions(added.joinToString(", ")))
@@ -211,12 +226,12 @@ internal fun DesktopPluginsSettingsContent(
                 if (!ok) {
                     c.restore(installed.folderName)
                     manager.refresh(c)
-                    error = L.browser.extensionManager.installCanceledWithoutApproval(installed.name)
+                    error = if (previous == null) L.browser.extensionManager.installCanceledWithoutApproval(installed.name)
+                    else L.browser.extensionManager.updateCanceledWithoutApproval(installed.name)
                     return@runOperation null
                 }
             }
             c.commit(installed.folderName)
-            val previous = manager.plugins.firstOrNull { it.id == updateId }
             manager.refresh(c)
             DesktopPluginRepositories.refreshAll(c)
             if (previous != null) {
@@ -260,19 +275,24 @@ internal fun DesktopPluginsSettingsContent(
         scope.launch {
             reading = true
             error = null
-            val inspected = runCatching { active.inspect(file) }
-            reading = false
-            inspected.onSuccess { manifest ->
-                zipManifest = manifest
-                val id = manifest.optString("id")
-                zipConflict = if (update == null) {
-                    manager.plugins.firstOrNull {
-                        it.folderName.equals(zipFolder, ignoreCase = true) || (id.isNotBlank() && it.id == id)
-                    }
-                } else null
-                zipFile = file
-            }.onFailure {
-                error = L.settings.pluginDetails.couldNotRead(it.message.orEmpty())
+            try {
+                val inspected = runCatching { active.inspect(file) }
+                reading = false
+                inspected.onSuccess { manifest ->
+                    zipManifest = manifest
+                    val id = manifest.optString("id")
+                    zipConflict = if (update == null) {
+                        manager.plugins.firstOrNull {
+                            it.folderName.equals(zipFolder, ignoreCase = true) || (id.isNotBlank() && it.id == id)
+                        }
+                    } else null
+                    zipFile = file
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    error = L.settings.pluginDetails.couldNotRead(e.message.orEmpty())
+                }
+            } finally {
+                reading = false
             }
         }
     }
@@ -301,11 +321,24 @@ internal fun DesktopPluginsSettingsContent(
     LaunchedEffect(client) {
         if (client == null) return@LaunchedEffect
         DesktopPluginRepositories.init()
-        runCatching { manager.refresh(client) }.onFailure { error = it.message }
+        try {
+            error = null
+            manager.refresh(client)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            error = e.message
+        }
     }
     LaunchedEffect(client, isRepositories) {
         if (client != null && isRepositories) {
-            runCatching { DesktopPluginRepositories.refreshAll(client) }.onFailure { error = it.message }
+            try {
+                DesktopPluginRepositories.refreshAll(client)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = e.message
+            }
         }
     }
 
@@ -650,7 +683,14 @@ internal fun DesktopPluginsSettingsContent(
                 val next = runCatching { DesktopPluginRepositories.parse(draft).also { DesktopPluginRepositories.replace(repo, it) } }
                 next.onSuccess { replacement ->
                     editingRepo = null
-                    scope.launch { runCatching { DesktopPluginRepositories.refresh(client, replacement) } }
+                    scope.launch {
+                        try {
+                            DesktopPluginRepositories.refresh(client, replacement)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }.onFailure { editError = it.message }
             },
         )
@@ -689,7 +729,7 @@ private fun DesktopPluginRepositoriesPane(
 ) {
     var input by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
-    DesktopPluginRepositories.init()
+    LaunchedEffect(Unit) { DesktopPluginRepositories.init() }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         header()
@@ -961,9 +1001,15 @@ private fun DesktopRepoDetailsDialog(
     var before by remember(installed?.dirPath) { mutableStateOf<Set<String>?>(null) }
     var showTools by remember { mutableStateOf(false) }
     LaunchedEffect(client, repo.label, plugin.path) {
-        runCatching { client.repoDetails(repo.label, plugin.path) }
-            .onSuccess { details = it }
-            .onFailure { error = it.message ?: it.toString() }
+        details = null
+        error = null
+        try {
+            details = client.repoDetails(repo.label, plugin.path)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            error = e.message ?: e.toString()
+        }
     }
     LaunchedEffect(installed?.dirPath) { before = installed?.let { DesktopPluginPermissions.installedAsks(it) } }
 

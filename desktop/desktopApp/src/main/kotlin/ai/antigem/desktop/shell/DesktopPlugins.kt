@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -502,11 +503,17 @@ internal object DesktopPluginRepositories {
         if (repo.label in loading) return@withContext
         loading.add(repo.label)
         try {
-            val result = runCatching { client.repoList(repo.label) }
+            val listing = try {
+                client.repoList(repo.label)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (repo in repos) errors[repo.label] = e.message ?: L.browser.pluginRepositories.couldNotReadLabel(repo.label)
+                return@withContext
+            }
             if (repo !in repos) return@withContext
-            result.onSuccess { listings[repo.label] = it; errors.remove(repo.label) }
-                .onFailure { errors[repo.label] = it.message ?: L.browser.pluginRepositories.couldNotReadLabel(repo.label) }
-            Unit
+            listings[repo.label] = listing
+            errors.remove(repo.label)
         } finally {
             loading.remove(repo.label)
         }
@@ -535,7 +542,13 @@ internal object DesktopPluginRepositories {
         withContext(Dispatchers.Main) { installProgress = DesktopRepoInstallProgress("listing", 0, 0, 0, 0) }
         val poller = launch(Dispatchers.IO) {
             while (isActive) {
-                val p = runCatching { client.repoProgress(folder.trim()) }.getOrNull()
+                val p = try {
+                    client.repoProgress(folder.trim())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
                 withContext(Dispatchers.Main) { installProgress = p ?: installProgress?.copy(phase = "starting") }
                 delay(250)
             }
