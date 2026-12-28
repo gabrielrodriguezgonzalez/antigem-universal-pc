@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.12'
+      PC_VERSION: '1.0.13'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,7 +128,10 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.12:** inicio de escritorio con el diseño visual LIX (ventana redondeada,
+            **Novedades 1.0.13:** corrige el fallo al abrir **Ajustes → Rea, ingeniería inversa**
+            (scroll vertical anidado con altura infinita en la página de REA).
+
+            **Incluye 1.0.12:** inicio de escritorio con el diseño visual LIX (ventana redondeada,
             rail de iconos, orbe degradado, saludo, composer y tarjetas de sugerencias) visible desde el
             primer arranque, con OpenCode activado automáticamente al conectar el bridge local.
             **Ajustes → Rea, ingeniería inversa** instala el kit portátil de REA para Windows (Java 21
@@ -160,6 +163,6 @@ jobs:
             `%LOCALAPPDATA%\AntiGem\logs\desktop.log`).
 
             **Estado:** Fase 4 — chat OpenCode, proveedores/API keys, plugins con runtime Node,
-            inicio LIX y toolkit REA portátil (1.0.12). Próximas fases: terminal/editor, firma y actualizaciones.
+            inicio LIX y toolkit REA portátil (1.0.13). Próximas fases: terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

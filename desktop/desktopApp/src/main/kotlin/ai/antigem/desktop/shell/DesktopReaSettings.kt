@@ -137,8 +137,10 @@ internal fun DesktopReaSettingsContent(
     val mcpRegistered = status?.optBoolean("mcp_registered") == true
     val groups = status?.optJSONObject("groups")?.optJSONArray("groups")
 
+    // DesktopSettingsPane already provides the outer verticalScroll; nesting another one
+    // here would measure an unbounded scrollable and crash with infinite height constraints.
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SettingsCard {
@@ -242,7 +244,7 @@ internal fun DesktopReaSettingsContent(
                             it,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState()).heightIn(max = 220.dp),
+                            modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(12.dp),
                         )
                     }
                 }

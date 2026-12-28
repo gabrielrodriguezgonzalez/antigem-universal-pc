@@ -1,5 +1,17 @@
 # Project Notes & Deferred Fixes
 
+## 1.0.13: corrección de Ajustes → Rea, ingeniería inversa
+
+- **Causa:** `DesktopSettingsPane` ya aplica `Column(...verticalScroll(...))` a todas las páginas de
+  Ajustes, y `DesktopReaSettingsContent` añadía un segundo `Column(Modifier.fillMaxSize().verticalScroll(...))`.
+  El scroll anidado se medía con altura máxima infinita y lanzaba `IllegalStateException` al abrir la página.
+- **Arreglo:** `DesktopReaSettingsContent` usa `Modifier.fillMaxWidth()` sin scroll propio (hereda el de
+  `DesktopSettingsPane`), y el bloque de salida de `doctor` pone `heightIn(max = 220.dp)` **antes** de
+  `verticalScroll` para acotar la altura del contenedor desplazable.
+- **Pendiente:** compilar/publicar `pc-v1.0.13-phase6` y verificar en Windows la apertura de REA, el doctor
+  y el resto de flujos de 1.0.12.
+
+
 ## AntiGem Universal PC (Windows): inicio LIX, REA portátil y correcciones 1.0.12
 
 - **Status:** Added in `pc-v1.0.12-phase5`, built in GitHub Actions (`packageVersion` y `exePackageVersion` 1.0.12).
