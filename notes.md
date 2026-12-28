@@ -1,5 +1,43 @@
 # Project Notes & Deferred Fixes
 
+## 1.0.14: REA en modo lazy, Node.js 24 portable y rea-agents/adb/rizin
+
+- **Error de tokens de OpenCode:** `launcherEnv` registraba REA con `REA_MODE=direct` y
+  `REA_GROUPS=all` (o la selección), anunciando hasta 288 herramientas (~477 KB ≈ 119k tokens de
+  esquemas por petición). Eso agotaba al instante el límite gratuito del modelo de OpenCode Zen
+  (`Free usage limit reached`). Ahora `launcherEnv` usa `REA_MODE=lazy` y `REA_DIRECT_GROUPS=""`:
+  solo se anuncian `rea_tools`, `rea_tool_info`, `rea_call` y `rea_call_change` (~3 KB). Además
+  `Manager.SyncMcp()` se ejecuta al arrancar el bridge y reescribe el MCP `rea` ya registrado con el
+  entorno nuevo (y `runInstall` lo refresca al terminar cualquier instalación).
+- **Error de instalación de `rea-agents`:** el Node portátil 22.11.0 no cumple el `engines.node`
+  de `rea-agents@latest` (`^22.23.4 || ^24.22.1 || >=26.12.1`), y en Windows se invocaba `npm.cmd`
+  directamente con `exec.Command`. Se actualizó `NodeVersion` a `24.24.0` (`noderuntime`), se instala
+  en `%LOCALAPPDATA%\AntiGem\tools\node-v24.24.0` (versionado para no chocar con archivos bloqueados
+  del Node antiguo; parte `.part` versionada `node-24.24.0`), `NodeExePath()` solo acepta la versión
+  mínima (22.11.0 deja de ser válido y se actualiza), se añadió `AnyNodeExePath()` para el filtro MCP,
+  `NpmCLIPath()` (`node_modules/npm/bin/npm-cli.js`) y `installRea` ejecuta
+  `node.exe npm-cli.js install -g rea-agents@latest --prefix …` (fallback `cmd.exe /C npm.cmd`).
+  `installRea` e `installLauncher` aseguran Node 24 aunque se instale solo ese componente; estado
+  `rea` exige `rea.cmd` y `node_modules/rea-agents/package.json`. `DesktopExtensionRuntime.kt`
+  resuelve `tools/node-v24.24.0`, ignora el Node antiguo y fuerza la descarga/actualización; se
+  añadieron los directorios versionados a `config.ToolBinDirs()`.
+- **Herramientas opcionales:** `adb`/`fastboot` (platform-tools oficiales de Google) y `rizin`
+  (Windows shared64 v0.9.1) se instalan ya de forma portátil en `tools/rea/adb` y `tools/rea/rizin`
+  (componentes `adb` y `native`, botones individuales y presets). `installZipTool` reconoce
+  `rea-adb` y `rea-rizin`. El preset «Todos los componentes portátiles» ya no falla por
+  `objdump`, `hermes-dec`, `gdb` y `binwalk` (siguen siendo externos opcionales, indicados en la UI).
+  Se añadió el aviso `desktopRea.lazyMode` y se actualizaron `en.json`/`es.json`.
+- **Publicado:** `pc-v1.0.14-phase9` ✅ (CI `52392654880`);
+  `AntiGem-Universal-PC-1.0.14-x64.exe` (182.464.000 bytes,
+  SHA-256 `6af77d3c8d863dd81f2e934dd82ec18bd0b8bae7a15c98480679b2f5049ebb28`).
+- **Pendiente:** probar en Windows la actualización sobre 1.0.13 (debe descargar Node 24 al pulsar
+  instalar y registrar REA en modo lazy), instalar `rea-agents`, `adb` y `rizin`, verificar que
+  OpenCode lista solo las 4 herramientas gateway y que `rea_tools`/`rea_call` funcionan. El límite
+  gratuito de OpenCode Zen es del servidor: si la cuenta ya lo agotó, debe esperar a que se renueve
+  o conectar un proveedor/API key en **Ajustes → Proveedores**. Quedan como externos opcionales
+  `objdump`, `hermes-dec`, `gdb` y `binwalk`.
+
+
 ## 1.0.13: corrección de Ajustes → Rea, ingeniería inversa
 
 - **Causa:** `DesktopSettingsPane` ya aplica `Column(...verticalScroll(...))` a todas las páginas de
