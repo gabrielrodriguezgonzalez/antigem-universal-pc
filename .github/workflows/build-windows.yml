@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.10'
+      PC_VERSION: '1.0.11'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,23 +128,29 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.10:** corrige la sección **Ajustes → Plugins** en Windows. El cliente del
-            puente se recreaba en cada recomposición y cancelaba las peticiones, mostrando “The coroutine
-            was canceled because it left the composition” al cargar repositorios, ver detalles, instalar o
-            actualizar plugins. Ahora el transporte se reutiliza mientras el puente siga conectado, las
-            cancelaciones de Compose ya no se tratan como errores y la instalación/actualización desde
-            repositorio muestra correctamente los permisos añadidos y el mensaje de cancelación.
+            **Novedades 1.0.11:** los plugins activos y aprobados ya se ejecutan en Windows con un runtime
+            **Node.js portátil** que la app descarga automáticamente la primera vez que hace falta (descarga
+            reanudable en `%LOCALAPPDATA%\AntiGem\tools\node`). El host de extensiones empaquetado carga
+            solo los plugins habilitados y aprobados, y sus herramientas MCP y skills quedan registradas en
+            OpenCode para que el agente las use. **Ajustes → Plugins** muestra el estado y progreso real del
+            host, con reintento si falla.
 
-            Incluye la sección completa de 1.0.9: instalar/actualizar desde ZIP o repositorios de GitHub
-            (oficiales `antigem/antigem_plugins` y `dipeshkrydv/antigem_plugins`), búsqueda, permisos,
-            herramientas y habilidades antes de instalar, aprobación, activar/desactivar, recargar,
-            exportar ZIP y eliminar. Los repositorios añadidos se guardan en `%LOCALAPPDATA%\AntiGem`.
+            **Nuevo inicio del chat OpenCode:** pantalla de bienvenida con orbe y logo, saludo, tarjetas de
+            sugerencias que rellenan el borrador (explorar, planear, resumir cambios) y composer central con
+            chips de proyecto/agente y acciones para importar archivo, herramientas, voz y enviar. Se mantienen
+            la barra de controles, historial, permisos, colas, modelos y proveedores.
 
-            Mantiene 1.0.8 (**Ajustes → Proveedores**, API keys y cuentas de modelos), las correcciones de
-            1.0.7 (chats nuevos con `ses_` nativo y migración de borradores), 1.0.6 (estabilidad, log en
-            `%LOCALAPPDATA%\AntiGem\logs\desktop.log`) y el chat completo de 1.0.5.
+            **Actualizaciones más limpias:** las descargas de OpenCode y de herramientas ZIP son reanudables
+            (archivos `.part` fijos con `Range`, SHA-512 de OpenCode y HTTP/1.1) y al actualizar se reutilizan
+            los archivos ya descargados e instalados (OpenCode, git, gh, Node y datos del usuario).
 
-            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys y plugins/repositorios (1.0.10).
-            Próximas fases: terminal/editor, firma y actualizaciones.
+            Incluye todo lo de 1.0.8–1.0.10: **Ajustes → Proveedores** (API keys/cuentas/modelos/proveedores
+            personalizados), **Ajustes → Plugins** y repositorios de GitHub (instalar/actualizar desde ZIP o
+            repositorio, búsqueda, permisos, aprobación, activar, recargar, exportar y eliminar), las
+            correcciones de 1.0.7 (`ses_` nativo) y 1.0.6 (estabilidad y log en
+            `%LOCALAPPDATA%\AntiGem\logs\desktop.log`).
+
+            **Estado:** Fase 4 — chat OpenCode, proveedores/API keys, plugins con runtime Node y nuevo inicio
+            (1.0.11). Próximas fases: terminal/editor, firma y actualizaciones.
           prerelease: true
           files: output/*

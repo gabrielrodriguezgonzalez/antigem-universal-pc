@@ -173,6 +173,7 @@ internal fun DesktopPluginsSettingsContent(
         runOperation { c ->
             manager.refresh(c)
             DesktopPluginRepositories.refreshAll(c)
+            DesktopExtensionRuntime.sync(c)
             null
         }
     }
@@ -189,6 +190,7 @@ internal fun DesktopPluginsSettingsContent(
             c.commit(result.plugin.folderName)
             manager.refresh(c)
             DesktopPluginRepositories.refreshAll(c)
+            DesktopExtensionRuntime.sync(c, setOf(result.plugin.id))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -226,6 +228,7 @@ internal fun DesktopPluginsSettingsContent(
                 if (!ok) {
                     c.restore(installed.folderName)
                     manager.refresh(c)
+                    DesktopExtensionRuntime.sync(c)
                     error = if (previous == null) L.browser.extensionManager.installCanceledWithoutApproval(installed.name)
                     else L.browser.extensionManager.updateCanceledWithoutApproval(installed.name)
                     return@runOperation null
@@ -234,6 +237,7 @@ internal fun DesktopPluginsSettingsContent(
             c.commit(installed.folderName)
             manager.refresh(c)
             DesktopPluginRepositories.refreshAll(c)
+            DesktopExtensionRuntime.sync(c, setOf(installed.id))
             if (previous != null) {
                 L.settings.targets.updated(installed.folderName, DesktopPluginVersions.label(previous.version), DesktopPluginVersions.label(installed.version))
             } else {
@@ -324,6 +328,7 @@ internal fun DesktopPluginsSettingsContent(
         try {
             error = null
             manager.refresh(client)
+            DesktopExtensionRuntime.sync(client)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -372,7 +377,6 @@ internal fun DesktopPluginsSettingsContent(
         SettingsCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(L.desktopPlugins.attachLocalBridge, style = MaterialTheme.typography.bodyMedium)
-                Text(L.desktopPlugins.windowsRuntimeNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         return
@@ -405,7 +409,7 @@ internal fun DesktopPluginsSettingsContent(
             SettingsCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(L.desktopPlugins.intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(L.desktopPlugins.windowsRuntimeNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DesktopExtensionRuntimeStatus(client)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(enabled = !blocked, onClick = { pickZip() }) { Text(L.settings.webViewExtensions.installZip) }
                         OutlinedButton(enabled = !blocked, onClick = { refreshPlugins(client) }) { Text(L.common.refresh) }
@@ -446,13 +450,26 @@ internal fun DesktopPluginsSettingsContent(
                     updateOffer = DesktopPluginRepositories.updateFor(plugin, manager.plugins),
                     onToggle = { enabled ->
                         if (enabled && plugin.needsApproval) approving = plugin
-                        else runOperation { c -> c.setEnabled(plugin.id, enabled); manager.refresh(c); null }
+                        else runOperation { c ->
+                            c.setEnabled(plugin.id, enabled)
+                            manager.refresh(c)
+                            DesktopExtensionRuntime.sync(c, setOf(plugin.id))
+                            null
+                        }
                     },
                     onDetails = { details = plugin },
                     onExport = { exportPlugin(plugin) },
                     onRemove = { removing = plugin; deleteData = false },
                     onUpdateZip = { pickZip(plugin) },
-                    onReload = { runOperation { c -> c.setEnabled(plugin.id, false); c.setEnabled(plugin.id, true); manager.refresh(c); null } },
+                    onReload = {
+                        runOperation { c ->
+                            c.setEnabled(plugin.id, false)
+                            c.setEnabled(plugin.id, true)
+                            manager.refresh(c)
+                            DesktopExtensionRuntime.sync(c, setOf(plugin.id))
+                            null
+                        }
+                    },
                     onRepoUpdate = { repo, offered -> repoUpdate = Triple(repo, offered, plugin) },
                 )
             }
@@ -560,6 +577,7 @@ internal fun DesktopPluginsSettingsContent(
                     c.remove(id, wipe)
                     manager.refresh(c)
                     DesktopPluginRepositories.refreshAll(c)
+                    DesktopExtensionRuntime.sync(c)
                     L.settings.webViewExtensions.removedFoldername(folder)
                 }
             },
@@ -584,6 +602,7 @@ internal fun DesktopPluginsSettingsContent(
                     c.approve(id)
                     c.setEnabled(id, true)
                     manager.refresh(c)
+                    DesktopExtensionRuntime.sync(c, setOf(id))
                     null
                 }
             },
@@ -622,12 +641,14 @@ internal fun DesktopPluginsSettingsContent(
                     if (!DesktopPluginPermissions.approvedInDialog(result.plugin, shown)) {
                         c.restore(result.plugin.folderName)
                         manager.refresh(c)
+                        DesktopExtensionRuntime.sync(c)
                         error = L.browser.extensionManager.updateCanceledWithoutApproval(result.plugin.name)
                         return@runOperation null
                     }
                     c.commit(result.plugin.folderName)
                     manager.refresh(c)
                     DesktopPluginRepositories.refreshAll(c)
+                    DesktopExtensionRuntime.sync(c, setOf(installed.id))
                     L.settings.targets.updated(result.plugin.folderName, DesktopPluginVersions.label(installed.version), DesktopPluginVersions.label(result.plugin.version))
                 }
             },
@@ -1295,4 +1316,55 @@ private fun DesktopPluginAlert(
             else -> { { TextButton(onClick = onDismiss) { Text(dismissLabel) } } }
         },
     )
+}
+
+
+@Composable
+private fun DesktopExtensionRuntimeStatus(client: DesktopPluginClient) {
+    val runtime = DesktopExtensionRuntime.state
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val error = runtime.error
+        when {
+            error != null -> {
+                Text(
+                    L.desktopPlugins.runtimeError(error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(onClick = { DesktopExtensionRuntime.retry(client) }) {
+                    Text(L.desktopPlugins.runtimeRetry)
+                }
+            }
+            runtime.installingNode -> {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    L.desktopPlugins.runtimeInstalling(runtime.nodeProgress),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            runtime.syncing -> {
+                Text(
+                    L.desktopPlugins.runtimeSyncing,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            runtime.hostReady -> {
+                val version = runtime.nodeVersion.ifBlank { "Node.js" }
+                Text(
+                    L.desktopPlugins.runtimeReady(version),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            else -> {
+                Text(
+                    L.desktopPlugins.runtimeIdle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

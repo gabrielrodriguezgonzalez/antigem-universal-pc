@@ -28,6 +28,7 @@ import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalChatScheme
 import ai.antigem.theme.LocalChatType
 import ai.antigem.ui.chat.*
+import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatActionIcons
 import ai.antigem.ui.components.FileLinkHandler
 import ai.antigem.ui.components.LocalChatWorkspace
@@ -48,16 +49,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -248,11 +253,104 @@ internal fun OpenCodeChatPane(
             OpenCodeControlsBar(snapshot, controller, onSelectWorkspace)
 
             val current = snapshot.currentConversation
+            // The real empty start of a conversation: loaded, idle and with no messages yet.
+            val home = current != null && snapshot.messages.isEmpty() && !snapshot.isLoadingConversation &&
+                !snapshot.isStreaming && snapshot.conversationError == null &&
+                snapshot.pendingPermissions.isEmpty()
             if (current == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(C.emptyThread, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = controller::newChat) { Text(C.newChat) }
+                    }
+                }
+            } else if (home) {
+                snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                blockedLinkNotice?.let { notice ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "${L.desktopRender.blockedLink}: $notice",
+                            color = colors.error,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Spacer(Modifier.height(6.dp))
+                        OpenCodeHomeOrb()
+                        Column(
+                            modifier = Modifier.widthIn(max = 580.dp).padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                L.desktopHome.greeting,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                L.desktopHome.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        FlowRow(
+                            Modifier.widthIn(max = MaxChatContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val editable = snapshot.input != null
+                            OpenCodeSuggestionCard(
+                                icon = Icons.Outlined.Search,
+                                title = L.desktopHome.suggestionExploreTitle,
+                                text = L.desktopHome.suggestionExploreText,
+                                enabled = editable,
+                                onClick = {
+                                    controller.editDraft(L.desktopHome.suggestionExplorePrompt)
+                                    snapshot.input?.let { it.focusRequest++ }
+                                },
+                            )
+                            OpenCodeSuggestionCard(
+                                icon = Icons.Outlined.Lightbulb,
+                                title = L.desktopHome.suggestionPlanTitle,
+                                text = L.desktopHome.suggestionPlanText,
+                                enabled = editable,
+                                onClick = {
+                                    controller.editDraft(L.desktopHome.suggestionPlanPrompt)
+                                    snapshot.input?.let { it.focusRequest++ }
+                                },
+                            )
+                            OpenCodeSuggestionCard(
+                                icon = Icons.Outlined.CheckCircle,
+                                title = L.desktopHome.suggestionReviewTitle,
+                                text = L.desktopHome.suggestionReviewText,
+                                enabled = editable,
+                                onClick = {
+                                    controller.editDraft(L.desktopHome.suggestionReviewPrompt)
+                                    snapshot.input?.let { it.focusRequest++ }
+                                },
+                            )
+                        }
+                        OpenCodeHomeContextBanner(snapshot)
+                        key(snapshot.input) {
+                            OpenCodeQueuePanel(snapshot, controller)
+                            OpenCodeComposerPanel(snapshot, controller, parent, home = true)
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
             } else {
@@ -520,6 +618,110 @@ private fun OpenCodeControlsBar(
             }
         }
         snapshot.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.labelSmall) }
+    }
+}
+
+@Composable
+private fun OpenCodeHomeOrb() {
+    val colors = MaterialTheme.colorScheme
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(104.dp).clip(CircleShape).background(
+                Brush.radialGradient(listOf(OpenCodeAccent.copy(alpha = 0.24f), Color.Transparent))
+            )
+        )
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).background(
+                Brush.linearGradient(listOf(OpenCodeAccent, colors.tertiary, colors.primary))
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AgentLogo(
+                agent = AgentKind.OPENCODE,
+                modifier = Modifier.size(38.dp),
+                background = Color.Black,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenCodeSuggestionCard(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        shape = shape,
+        color = colors.surfaceContainer,
+        border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.4f)),
+        modifier = Modifier.width(232.dp).heightIn(min = 86.dp).clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, null, Modifier.size(18.dp), tint = OpenCodeAccent)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenCodeHomeContextBanner(snapshot: DesktopOpenCodeSnapshot) {
+    val workspaceName = snapshot.selectedWorkspace?.name ?: C.noWorkspace
+    val agentLabel = openCodeAgentLabel(snapshot.agent, snapshot.agents)
+    Row(
+        Modifier.widthIn(max = MaxChatContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OpenCodeHomeChip(Icons.Outlined.FolderOpen, workspaceName, Modifier.weight(1f, fill = false))
+        OpenCodeHomeChip(openCodeAgentIcon(snapshot.agent), agentLabel)
+    }
+}
+
+@Composable
+private fun OpenCodeHomeChip(icon: ImageVector, label: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.35f)),
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -924,12 +1126,13 @@ private fun OpenCodeQueuePanel(snapshot: DesktopOpenCodeSnapshot, controller: De
 
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-private fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController, parent: Component?) {
+private fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller: DesktopOpenCodeController, parent: Component?, home: Boolean = false) {
     val input = snapshot.input ?: return
     val editor = snapshot.editor ?: return
     if (snapshot.currentConversation?.readOnly != false || snapshot.currentConversation.id != editor.id) return
     key(input) {
         val colors = MaterialTheme.colorScheme
+        val placeholder = if (home) L.desktopHome.placeholder else L.desktopOpenCode.messageHint
         val focus = remember { FocusRequester() }
         val manager = LocalFocusManager.current
         var help by remember { mutableStateOf(false) }
@@ -1040,7 +1243,7 @@ private fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller:
                         cursorBrush = SolidColor(colors.primary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = ComposerMinEditorHeight)
                             .padding(horizontal = 6.dp, vertical = 5.dp).testTag("composer")
-                            .semantics { contentDescription = L.desktopOpenCode.messageHint }
+                            .semantics { contentDescription = placeholder }
                             .focusRequester(focus).onFocusChanged { focused = it.isFocused }
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown || input.field.composition != null) return@onPreviewKeyEvent false
@@ -1071,28 +1274,69 @@ private fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller:
                             },
                         decorationBox = { inner ->
                             Box {
-                                if (field.text.isEmpty()) Text(L.desktopOpenCode.messageHint, style = ChatType.editor, color = colors.onSurfaceVariant)
+                                if (field.text.isEmpty()) Text(placeholder, style = ChatType.editor, color = colors.onSurfaceVariant)
                                 inner()
                             }
                         },
                     )
                     if (help) Text(C.shortcuts, style = ChatType.subtitle, color = colors.onSurfaceVariant)
                     FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(enabled = pending == null && !input.sending, onClick = {
-                            val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
-                            try {
-                                picker.isMultipleMode = true
-                                picker.isVisible = true
-                                if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
-                            } finally { picker.dispose() }
-                            input.focusRequest++
-                        }) { Text(C.attach) }
-                        TextButton({ help = !help }) { Text(C.keys) }
+                        if (home) {
+                            TextButton(enabled = pending == null && !input.sending, onClick = {
+                                val picker = FileDialog(parent as? Frame, L.desktopHome.importFile, FileDialog.LOAD)
+                                try {
+                                    picker.isMultipleMode = true
+                                    picker.isVisible = true
+                                    if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
+                                } finally { picker.dispose() }
+                                input.focusRequest++
+                            }) {
+                                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(L.desktopHome.importFile)
+                            }
+                            TextButton(enabled = pending == null && !input.sending, onClick = {
+                                if (field.text.isEmpty()) change(TextFieldValue("/", TextRange(1)))
+                                focus.requestFocus()
+                                input.focusRequest++
+                            }) {
+                                Icon(Icons.Outlined.Terminal, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(L.desktopHome.tools)
+                            }
+                            IconButton(enabled = pending == null && !input.sending, onClick = {
+                                input.error = L.desktopHome.voiceUnavailable
+                                focus.requestFocus()
+                            }) {
+                                Icon(Icons.Outlined.Mic, L.desktopHome.mic, Modifier.size(20.dp))
+                            }
+                        } else {
+                            TextButton(enabled = pending == null && !input.sending, onClick = {
+                                val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
+                                try {
+                                    picker.isMultipleMode = true
+                                    picker.isVisible = true
+                                    if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
+                                } finally { picker.dispose() }
+                                input.focusRequest++
+                            }) { Text(C.attach) }
+                            TextButton({ help = !help }) { Text(C.keys) }
+                        }
                         if (snapshot.isStreaming) {
                             TextButton({ stopping = true }) { Text(C.stop, color = colors.error) }
                         }
-                        Button(onClick = ::send, enabled = canSend) {
-                            Text(if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send)
+                        if (home) {
+                            FilledIconButton(onClick = ::send, enabled = canSend, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.Send,
+                                    contentDescription = if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            Button(onClick = ::send, enabled = canSend) {
+                                Text(if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send)
+                            }
                         }
                     }
                 }

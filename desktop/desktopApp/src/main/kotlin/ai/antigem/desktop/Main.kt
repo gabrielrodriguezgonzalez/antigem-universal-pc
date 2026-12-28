@@ -115,6 +115,10 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
             )
         }
         DisposableEffect(github) { onDispose { github.close() } }
+        DisposableEffect(controller, bridge) {
+            DesktopExtensionRuntime.bind(appScope, roots, { bridge.serviceBase }, { bridge.controlToken() })
+            onDispose { DesktopExtensionRuntime.close() }
+        }
 
         val nav = remember(controller, initial) {
             DesktopNavigationController(appScope, profiles.preferences, controller, initial)
@@ -149,12 +153,18 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
             }
         }
         LaunchedEffect(controller, openCode, bridge) {
+            var syncedPluginsFor: Any? = null
             controller.state.collectLatest { workspace ->
                 val target = workspace.target
                 if (workspace.attached && target is AttachTarget.Local &&
                     target.bridge == bridge.port() && bridge.controlToken() != null
                 ) {
                     openCode.ensureReady()
+                    val transport = controller.pluginsTransport()
+                    if (transport != null && transport !== syncedPluginsFor) {
+                        syncedPluginsFor = transport
+                        DesktopExtensionRuntime.sync(DesktopPluginClient(transport))
+                    }
                 }
             }
         }
@@ -229,6 +239,7 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
                 latest = nav.applyToPlacement(latest)
                 openCode.close()
                 github.close()
+                DesktopExtensionRuntime.close()
                 controller.close()
                 bridge.close()
                 captureBounds()

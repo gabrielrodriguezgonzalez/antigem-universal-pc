@@ -35,6 +35,14 @@ const maxBinaryBytes = 2 << 30
 
 const latestURL = "https://opencode.ai/update/api/latest/cli/npm"
 
+var openCodeDownloadClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		// npm/CDN downloads can stall on HTTP/2 through some proxies; HTTP/1.1 supports Range resumes reliably.
+		ForceAttemptHTTP2: false,
+	},
+}
+
 // installJob is the one install / update that can run at a time; the app polls it.
 type installJob struct {
 	mu       sync.Mutex
@@ -171,66 +179,23 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 	if meta.Dist.Tarball == "" {
 		return errors.New("the registry gave no download")
 	}
-	j.logf("Downloading %s", meta.Dist.Tarball)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, meta.Dist.Tarball, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download: HTTP %d", resp.StatusCode)
-	}
 	if err := os.MkdirAll(m.installDir(), 0700); err != nil {
 		return err
 	}
-	tgz, err := os.CreateTemp(m.installDir(), ".download-*.tgz")
+	// A fixed partial file per version/target lets an interrupted download (or one cut by closing AntiGem) resume
+	// with HTTP Range on the next attempt instead of starting from zero.
+	partPath := filepath.Join(m.installDir(), fmt.Sprintf(".download-%s-%s.tgz.part", latest.Version, target))
+	if err := downloadOpenCode(ctx, j, meta.Dist.Tarball, meta.Dist.Integrity, partPath); err != nil {
+		return err
+	}
+	tgz, err := os.Open(partPath)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tgz.Name())
-	defer tgz.Close()
-	h := sha512.New()
-	var done int64
-	total := resp.ContentLength
-	buf := make([]byte, 256<<10)
-	lastReport := time.Now()
-	for {
-		n, rerr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, werr := tgz.Write(buf[:n]); werr != nil {
-				return werr
-			}
-			h.Write(buf[:n])
-			done += int64(n)
-			if time.Since(lastReport) > 2*time.Second {
-				lastReport = time.Now()
-				if total > 0 {
-					j.logf("  %d / %d MB", done>>20, total>>20)
-				} else {
-					j.logf("  %d MB", done>>20)
-				}
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return fmt.Errorf("download: %w", rerr)
-		}
-	}
-	j.logf("Downloaded %d MB", done>>20)
-	if want := meta.Dist.Integrity; strings.HasPrefix(want, "sha512-") {
-		if got := "sha512-" + base64.StdEncoding.EncodeToString(h.Sum(nil)); got != want {
-			return errors.New("the download does not match the registry's checksum")
-		}
-		j.logf("Checksum OK")
-	}
-
+	defer func() {
+		_ = tgz.Close()
+		_ = os.Remove(partPath)
+	}()
 	if _, err := tgz.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -309,6 +274,181 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		m.Stop()
 	}
 	return nil
+}
+
+func verifySHA512(path, want string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha512.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	got := "sha512-" + base64.StdEncoding.EncodeToString(h.Sum(nil))
+	expected := false
+	for _, token := range strings.Fields(want) {
+		if !strings.HasPrefix(token, "sha512-") {
+			continue
+		}
+		expected = true
+		if token == got {
+			return nil
+		}
+	}
+	if !expected {
+		return errors.New("the registry gave no sha512 checksum")
+	}
+	return errors.New("the download does not match the registry's checksum")
+}
+
+func downloadOpenCode(ctx context.Context, j *installJob, source, integrity, dest string) error {
+	const attempts = 6
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(dest, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return err
+		}
+		offset := info.Size()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+		if err != nil {
+			f.Close()
+			return err
+		}
+		req.Header.Set("Accept-Encoding", "identity")
+		if offset > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+		}
+		resp, err := openCodeDownloadClient.Do(req)
+		if err != nil {
+			f.Close()
+			lastErr = err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			j.logf("Download error: %v (retrying)", err)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 2 * time.Second):
+			}
+			continue
+		}
+		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0 {
+			resp.Body.Close()
+			_ = f.Truncate(0)
+			f.Close()
+			lastErr = errors.New("range rejected")
+			continue
+		}
+		if resp.StatusCode == http.StatusOK {
+			if offset > 0 {
+				if err := f.Truncate(0); err != nil {
+					resp.Body.Close()
+					f.Close()
+					return err
+				}
+				offset = 0
+			}
+		} else if resp.StatusCode != http.StatusPartialContent {
+			resp.Body.Close()
+			f.Close()
+			return fmt.Errorf("download: HTTP %d", resp.StatusCode)
+		}
+		total := resp.ContentLength
+		if resp.StatusCode == http.StatusPartialContent {
+			if total >= 0 {
+				total += offset
+			} else {
+				total = 0
+			}
+		}
+		if _, err := f.Seek(offset, io.SeekStart); err != nil {
+			resp.Body.Close()
+			f.Close()
+			return err
+		}
+		if offset > 0 {
+			j.logf("Resuming download at %d MB of %d MB", offset>>20, total>>20)
+		} else {
+			j.logf("Downloading %s", source)
+		}
+		buf := make([]byte, 256<<10)
+		done := offset
+		lastReport := time.Now()
+		var copyErr error
+		for {
+			n, rerr := resp.Body.Read(buf)
+			if n > 0 {
+				if _, werr := f.Write(buf[:n]); werr != nil {
+					copyErr = werr
+					break
+				}
+				done += int64(n)
+				if time.Since(lastReport) > 2*time.Second {
+					lastReport = time.Now()
+					if total > 0 {
+						j.logf("  %d / %d MB", done>>20, total>>20)
+					} else {
+						j.logf("  %d MB", done>>20)
+					}
+				}
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				copyErr = rerr
+				break
+			}
+		}
+		resp.Body.Close()
+		if copyErr == nil && total > 0 && done != total {
+			copyErr = errors.New("download ended early")
+		}
+		if copyErr == nil {
+			copyErr = f.Sync()
+		}
+		f.Close()
+		if copyErr != nil {
+			lastErr = copyErr
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			j.logf("Download interrupted: %v (will resume)", copyErr)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 2 * time.Second):
+			}
+			continue
+		}
+		j.logf("Downloaded %d MB", done>>20)
+		if strings.Contains(integrity, "sha512-") {
+			if err := verifySHA512(dest, integrity); err != nil {
+				_ = os.Remove(dest)
+				lastErr = err
+				j.logf("Checksum mismatch, downloading again")
+				continue
+			}
+			j.logf("Checksum OK")
+		}
+		return nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("download failed")
+	}
+	return fmt.Errorf("download: %w", lastErr)
 }
 
 // handleInstall: GET /api/opencode/cli/job | /uninstall-info; POST /api/opencode/cli/{install|update|uninstall}.
@@ -470,7 +610,7 @@ func (m *Manager) uninstallTargets() (info cliutil.UninstallInfo, binPaths []str
 				continue
 			}
 			n := e.Name()
-			if n == "opencode.new" || (strings.HasPrefix(n, ".download-") && strings.HasSuffix(n, ".tgz")) {
+			if n == "opencode.new" || (strings.HasPrefix(n, ".download-") && (strings.HasSuffix(n, ".tgz") || strings.HasSuffix(n, ".part"))) {
 				rawBins = append(rawBins, filepath.Join(installDir, n))
 			}
 		}

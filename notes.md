@@ -1,5 +1,42 @@
 # Project Notes & Deferred Fixes
 
+## AntiGem Universal PC (Windows): runtime Node/plugins y nuevo inicio 1.0.11
+
+- **Status:** Added in `pc-v1.0.11-phase4`, built in GitHub Actions.
+- **Feature:** runtime **Node.js portátil** (`%LOCALAPPDATA%\AntiGem\tools\node`, v22.11.0 LTS, ZIP reanudable con
+  `.node.zip.part`) gestionado por `/api/node/status|install` (`agy_ide_bridge/pkg/noderuntime`). La app
+  (`DesktopExtensionRuntime.kt`) copia `browser-runtime/*.mjs` a `%LOCALAPPDATA%\AntiGem\browser-runtime`,
+  arranca `extension-host.mjs --serve --port 8865` con `--root %USERPROFILE%\.antigem\browser-extensions` y
+  carga uno a uno los plugins habilitados y aprobados desde `%USERPROFILE%\extensions` (mismo patrón que
+  Android). Cada plugin con herramientas MCP o skills se registra en OpenCode con `PUT /api/opencode/mcp/{name}`
+  (`http://127.0.0.1:8865/mcp?extension=<id>`, cabecera `X-Device-Id`) y se elimina al desactivarlo. El ID
+  local se guarda en `%LOCALAPPDATA%\AntiGem\config\extension-device-id.txt` y el log en
+  `%LOCALAPPDATA%\AntiGem\logs\extension-host.log`.
+- **Wiring:** `Main.kt` vincula `DesktopExtensionRuntime` al `appScope`/`roots`/bridge y dispara `sync` cuando se
+  adjunta el bridge local; `DesktopPluginsSettings.kt` sincroniza tras refrescar/instalar/actualizar/activar/
+  recargar/eliminar/aprobar/restaurar y muestra `DesktopExtensionRuntimeStatus` (descarga con porcentaje,
+  sincronización, listo con versión o error con Reintentar). Se eliminó la nota antigua que decía que Windows
+  no tenía runtime.
+- **Future/1.0.11:** el host de extensiones comparte `browser-runtime/extension-host.mjs` con Android; se
+  adaptaron `runtime.getPlatformInfo` (win/mac/linux/android) y `filePath` (rutas Windows, comparación sin
+  distinguir mayúsculas, `~` con `\\` y fallback de home en Android). El bridge Go no implementa aún
+  `/api/browser/*` (automatización de navegador de plugins); los plugins con MCP/skills que no usan navegador
+  funcionan. Evaluar endpoints de navegador en una fase posterior.
+- **OpenCode resumible:** `pkg/opencode/install.go` descarga a `.download-<version>-<target>.tgz.part` con
+  `Range`, reintentos, cliente HTTP/1.1, `Accept-Encoding: identity`, SHA-512 con soporte de múltiples hashes
+  del registro y limpieza del parcial asegurando cerrar el archivo antes de borrar (Windows). `uninstallTargets`
+  limpia también los `.part`.
+- **UI inicio OpenCode:** en `OpenCodeView.kt`, cuando `currentConversation != null`, `messages.isEmpty()`,
+  sin carga/streaming/error/permisos pendientes, se muestra pantalla de bienvenida: orbe con degradado y logo
+  `AgentKind.OPENCODE`, saludo/subtítulo (`desktopHome.*`), tres tarjetas de sugerencias que rellenan el
+  borrador, chips de workspace/agente y composer central con placeholder propio y acciones Importar archivo,
+  Herramientas (inserta `/` si está vacío), micrófono (aviso `desktopHome.voiceUnavailable`) y enviar. Se
+  conservan `OpenCodeControlsBar`, feed, permisos, cola, composer normal, historial y proveedores.
+- **i18n:** claves `desktopPlugins.runtime*` y `desktopHome.*` añadidas al final de `en.json` y `es.json`.
+- **Deferred:** probar en Windows el primer arranque con descarga de Node, carga de un plugin MCP/skill real en
+  OpenCode, reinicio de la app con plugin ya activo y el rediseño visual en ventana estrecha/oscura/clara y
+  texto grande. Validar que el host mata procesos huérfanos (usa `AGY_PARENT_PID`).
+
 ## AntiGem Universal PC (Windows): corrección de Plugins 1.0.10
 
 - **Status:** Fixed in `pc-v1.0.10-phase4`, built in GitHub Actions.

@@ -138,7 +138,12 @@ export class ExtensionHost {
       for (const peer of peers) this.send(peer, 'runtime.portConnect', [args.portId, args.name, this.sender(ctx)]); return;
     }
     if (method === 'runtime.portMessage' || method === 'runtime.portDisconnect') { const p = this.ports.get(args.portId); if (!p?.peers.has(ctx.id)) throw new Error('Attempting to use a disconnected port'); for (const id of p.peers) if (id !== ctx.id) { const peer = this.contexts.get(id); if (peer) this.send(peer, method === 'runtime.portMessage' ? 'runtime.portMessage' : 'runtime.portDisconnect', method === 'runtime.portMessage' ? [args.portId, args.message] : [args.portId]); } if (method.endsWith('portDisconnect')) this.ports.delete(args.portId); return; }
-    if (method === 'runtime.getPlatformInfo') return { os: 'android', arch: process.arch === 'arm64' ? 'arm64' : process.arch, nacl_arch: process.arch };
+    if (method === 'runtime.getPlatformInfo') {
+      const arch = process.arch === 'x64' ? 'x86-64' : process.arch === 'ia32' ? 'x86-32' : process.arch;
+      // Android keeps its historical 'android' platform; desktop passes ANTIGEM_HOST_PLATFORM.
+      const os = process.env.ANTIGEM_HOST_PLATFORM || (process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'android');
+      return { os, arch, nacl_arch: process.arch };
+    }
     if (method === 'runtime.getBrowserInfo') return { name: 'AntiGem', vendor: 'AntiGem', version: '1.0', buildID: process.version };
     if (method === 'runtime.getContexts') return [...this.contexts.values()].filter(c => c.extension === ext).map(c => ({ contextId: c.id, contextType: c.type.toUpperCase(), tabId: c.tabId ?? -1, frameId: c.frameId ?? -1, documentUrl: c.url || '' }));
     if (method === 'runtime.reload') { setTimeout(() => this.reload(ext.id).catch(console.error), 10); return; }
@@ -172,7 +177,16 @@ export class ExtensionHost {
     return this.browser.request(ctx, method, args);
   }
   createAlarm(ext, name, info) { const previous = ext.alarms.get(name); if (previous) clearTimeout(previous.timer); const alarm = { name, scheduledTime: info.when ?? Date.now() + (info.delayInMinutes ?? info.periodInMinutes ?? 0) * 60000, ...(info.periodInMinutes ? { periodInMinutes: info.periodInMinutes } : {}) }; const fire = () => { this.broadcast(ext.id, 'alarms.onAlarm', [alarm]); if (alarm.periodInMinutes) { alarm.scheduledTime = Date.now() + alarm.periodInMinutes * 60000; entry.timer = setTimeout(fire, alarm.periodInMinutes * 60000); } else ext.alarms.delete(name); this.saveState(ext); }; const entry = { info: alarm, timer: setTimeout(fire, Math.min(2147483647, Math.max(0, alarm.scheduledTime - Date.now()))) }; ext.alarms.set(name, entry); this.saveState(ext); }
-  filePath(value) { const home = path.resolve(process.env.HOME || path.dirname(this.options.root)); const resolved = path.resolve(String(value || '').replace(/^~(?=\/|$)/, home)); if (resolved !== home && !resolved.startsWith(home + path.sep) && !resolved.startsWith('/sdcard/')) throw new Error('File must be inside the app home or shared storage'); return resolved; }
+  filePath(value) {
+    const windows = process.platform === 'win32';
+    const home = path.resolve(process.env.HOME || (windows ? (process.env.USERPROFILE || homedir()) : path.dirname(this.options.root)));
+    const resolved = path.resolve(String(value || '').replace(/^~(?=[\\/]|$)/, home));
+    const norm = p => windows ? p.toLowerCase() : p;
+    const insideHome = norm(resolved) === norm(home) || norm(resolved).startsWith(norm(home) + path.sep);
+    const shared = !windows && resolved.startsWith('/sdcard/');
+    if (!insideHome && !shared) throw new Error('File must be inside the app home or shared storage');
+    return resolved;
+  }
   async nativeRequest(ctx, method, args) {
     this.permissions(ctx.extension, 'antigemFiles');
     if (method === 'antigem.automation') { const tab = await this.browser.tab(args.tabId); await this.browser.checkAccess(ctx.extension, tab.id); return this.browser.bridge('automation', { ...args, tab_id: this.browser.native(tab.id), owner: ctx.extension.id }); }

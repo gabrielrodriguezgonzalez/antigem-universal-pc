@@ -37,6 +37,7 @@ import (
 	"gemini-server/pkg/localllm"
 	"gemini-server/pkg/memory"
 	"gemini-server/pkg/nativehost"
+	"gemini-server/pkg/noderuntime"
 	"gemini-server/pkg/opencode"
 	"gemini-server/pkg/plugins"
 	"gemini-server/pkg/relocate"
@@ -584,6 +585,9 @@ func run(options devicelink.Options, args []string) int {
 
 	// GitHub sign-in (PAT in Windows Credential Manager), portable git/gh setup and repository clone/sync
 	mux.Handle("/api/github/", github.NewManager(cfg.ProjectsBaseDir))
+
+	// Portable Node.js runtime for the desktop extension host (plugin MCP tools and skills)
+	mux.Handle("/api/node/", noderuntime.NewManager())
 
 	// What every Claude / OpenCode / Codex / DeepSeek Harness chat waits for and how its turns end, sent to the app over /ws as it
 	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat

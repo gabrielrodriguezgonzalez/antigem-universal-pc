@@ -191,6 +191,7 @@ func ToolBinDirs() []string {
 		filepath.Join(tools, "git", "mingw64", "bin"),
 		filepath.Join(tools, "gh", "bin"),
 		filepath.Join(tools, "opencode"),
+		filepath.Join(tools, "node"),
 	}
 }
 

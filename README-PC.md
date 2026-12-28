@@ -21,6 +21,9 @@ vive en `desktop/` y en los archivos compartidos que ese build consume explícit
 | 4.2 | Chat OpenCode operativo en conversaciones nuevas (`ses_` nativo y migración de borradores antiguos) | ✅ (1.0.7, compilado en Actions) |
 | 4.3 | **Ajustes → Proveedores**: API keys/OAuth/cuentas de otros proveedores, modelos activables y proveedores personalizados compatibles (como Android) | ✅ (1.0.8, compilado en Actions) |
 | 4.4 | **Ajustes → Plugins**: instalación interna desde ZIP o repositorios de GitHub, búsqueda, permisos, aprobación, actualización, exportación y eliminación (compatible con Android) | ✅ (1.0.9/1.0.10, compilado en Actions) |
+| 4.5 | **Runtime Node.js portátil** y host de extensiones: ejecuta plugins aprobados, registra sus herramientas MCP/skills en OpenCode y muestra estado/progreso en Ajustes → Plugins | ✅ (1.0.11, en Actions) |
+| 4.6 | **Nuevo inicio del chat OpenCode** (estilo LIX adaptado): orbe con logo, saludo, sugerencias que rellenan el borrador, composer central con chips de proyecto/agente y acciones Importar/Herramientas/voz/enviar | ✅ (1.0.11, en Actions) |
+| 4.7 | Descargas reanudables y actualización sin borrar lo ya descargado/instalado (OpenCode, git, gh, Node, datos de usuario) | ✅ (1.0.11, en Actions) |
 | 5 | Terminal PowerShell/CMD + editor JVM | ⏳ |
 | 6 | Firma Authenticode, actualizaciones automáticas, rollback | ⏳ |
 
@@ -133,13 +136,47 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
    Los datos se guardan en la configuración de OpenCode del bridge local; la app solo los envía al bridge
    autenticado (`127.0.0.1`).
 
+## Fase 4.5: runtime de plugins y nuevo inicio (1.0.11)
+
+1. Al conectarse al bridge local, la app sincroniza los plugins habilitados y aprobados. Si falta Node.js,
+   llama al nuevo endpoint del bridge `POST /api/node/install` y sigue `GET /api/node/status`; el ZIP de
+   Node.js 22.11.0 LTS se descarga de forma reanudable a `%LOCALAPPDATA%\AntiGem\tools\node` (archivo
+   parcial fijo `.node.zip.part` con `Range`, reutilizado entre reintentos y actualizaciones).
+2. La app copia `browser-runtime/*.mjs` (empaquetados como recursos del instalador) a
+   `%LOCALAPPDATA%\AntiGem\browser-runtime` y arranca
+   `node.exe --experimental-vm-modules extension-host.mjs --serve --port 8865 --root %USERPROFILE%\.antigem\browser-extensions --device-id <device> --bridge-url http://127.0.0.1:1234`.
+   El log queda en `%LOCALAPPDATA%\AntiGem\logs\extension-host.log`.
+3. El host arranca sin cargar plugins de usuario; la app carga/reinicia/descarga uno a uno solo los plugins
+   habilitados y aprobados desde `%USERPROFILE%\extensions` (misma carpeta y aprobaciones que Android) y
+   suelta los deshabilitados o eliminados. El ID local de dispositivo se guarda en
+   `%LOCALAPPDATA%\AntiGem\config\extension-device-id.txt`.
+4. Cada plugin con herramientas MCP o skills se registra en OpenCode mediante el bridge
+   (`PUT /api/opencode/mcp/{name}`) con URL `http://127.0.0.1:8865/mcp?extension=<id>` y cabecera
+   `X-Device-Id`; al deshabilitarlo o eliminarlo se borra del registro. `/api/opencode/mcp` conserva la
+   configuración entre reinicios en `mcp_servers.json` del directorio de datos del bridge.
+5. **Ajustes → Plugins** muestra el estado real del runtime (descarga de Node con porcentaje, sincronización,
+   host listo con versión de Node o error con botón Reintentar).
+6. **Inicio del chat OpenCode:** cuando la conversación actual está cargada, sin mensajes y sin streaming ni
+   carga, se muestra la nueva pantalla de bienvenida (orbe con degradado y logo de OpenCode, saludo,
+   subtítulo, tres tarjetas de sugerencias que rellenan el borrador y composer central con chips del
+   workspace y agente). El composer usa el placeholder de inicio e incluye Importar archivo, Herramientas
+   (abre el menú de comandos `/`), micrófono (aviso informativo en escritorio) y enviar. El resto del chat
+   (controles de workspace/modelo/agente/permisos, historial, permisos, cola, proveedores y plugins) no
+   cambia; al enviar el primer mensaje se muestra el feed normal.
+7. Descargas reanudables: OpenCode guarda un parcial fijo por versión/plataforma
+   (`.download-<version>-<target>.tgz.part`) con `Range`, verificación SHA-512 (admite varios hashes del
+   registro) y HTTP/1.1; git/gh/Node usan el mismo descargador ZIP con `.part` fijo. El instalador conserva
+   `upgradeUuid` y no toca `%LOCALAPPDATA%\AntiGem`, `%USERPROFILE%\.opencode`, `%USERPROFILE%\extensions`
+   ni los proyectos clonados.
+
 ## Estructura añadida respecto al fork
 
 - `.github/workflows/build-windows.yml` — compilación y publicación del `.exe`.
 - `desktop/desktopApp/resources/windows/antigem.ico` — icono del instalador (generado
   desde `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` con `scripts/make_windows_icon.py`).
 - `desktop/desktopApp/build.gradle.kts` — `TargetFormat.Exe`, `windows {}` (`shortcut = true`),
-  `appResourcesRootDir`, versión 1.0.8; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI.
+  `appResourcesRootDir`, versión 1.0.11; empaqueta `resources/windows/agy_ide_bridge.exe` generado por CI y
+  `browser-runtime/*.mjs` para el host de extensiones.
 - `desktop/desktopApp/src/main/resources/i18n/es.json` — paquete de español de la comunidad
   (repo `antigem/antigem_languages`, commit `23058fe`, SHA-256 `3e446299…`), incluido en el instalador.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/FirstRunLanguageWindow.kt` — selector de idioma
@@ -164,7 +201,12 @@ actualizaciones substituyan la instalación sin tocar `%LOCALAPPDATA%\AntiGem`.
   MinGit/`gh`, configuración de git/`gh` y endpoints `/api/github/*`.
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/session/DesktopOpenCode.kt` — sesión, controlador e
   historial de OpenCode en el escritorio.
-- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodeView.kt` — vista de chat de OpenCode.
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/OpenCodeView.kt` — vista de chat de OpenCode
+  e inicio rediseñado (1.0.11).
+- `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/DesktopExtensionRuntime.kt` — gestor del runtime
+  Node.js, proceso `extension-host.mjs` y registro de MCP de plugins en OpenCode (1.0.11).
+- `agy_ide_bridge/pkg/noderuntime/noderuntime.go` — endpoints `/api/node/status` e `/api/node/install` para el
+  Node.js portátil (1.0.11).
 - `desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/shell/DesktopActiveChat.kt` — adaptador común de
   chat e historial para OpenCode y Codex.
 - `app/src/main/java/ai/antigem/data/agent/opencode/` — contratos neutrales compartidos con Android

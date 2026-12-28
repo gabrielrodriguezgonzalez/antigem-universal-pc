@@ -220,6 +220,12 @@ func validZipFile(path string) bool {
 	return true
 }
 
+// InstallZipTool downloads (resumably) and extracts a portable ZIP tool into the AntiGem tools folder.
+// It is shared with the Node.js runtime installer.
+func InstallZipTool(ctx context.Context, url, dest string, maxSize int64, kind string, progress ProgressFunc) error {
+	return installZipTool(ctx, url, dest, maxSize, kind, progress)
+}
+
 func installZipTool(ctx context.Context, url, dest string, maxSize int64, kind string, progress ProgressFunc) error {
 	tools := toolsDir()
 	if tools == "" {
@@ -589,6 +595,8 @@ func locateExtractedRoot(tmpDir, kind string) (string, error) {
 	target := "git.exe"
 	if kind == "gh" {
 		target = "gh.exe"
+	} else if kind == "node" {
+		target = "node.exe"
 	}
 	var preferred []string
 	var others []string
@@ -600,7 +608,7 @@ func locateExtractedRoot(tmpDir, kind string) (string, error) {
 			return nil
 		}
 		parent := strings.ToLower(filepath.Base(filepath.Dir(p)))
-		if (kind == "git" && parent == "cmd") || (kind == "gh" && parent == "bin") {
+		if (kind == "git" && parent == "cmd") || (kind == "gh" && parent == "bin") || kind == "node" {
 			preferred = append(preferred, p)
 		} else {
 			others = append(others, p)
