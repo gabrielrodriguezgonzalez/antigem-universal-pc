@@ -1,4 +1,43 @@
-# Project Notes & Deferred Fixes
+## 1.0.15: diálogos sobre el chat, adb sin VPN, CERT_NOT_YET_VALID y recortes de interfaz
+
+- **Error nativo «layouts are not part of the same hierarchy»:** el feed del chat desktop envuelve los
+  mensajes en `SelectionContainer` (`LocalUiSelectionHost.current.Selectable`). En Compose Multiplatform
+  1.13 los `AlertDialog`/`Dialog` se dibujan en un `ComposeSceneLayer` que hereda el contexto de
+  composición del chat (incluido su `LocalSelectionRegistrar`), así que el texto del diálogo se
+  registraba en la jerarquía de selección del feed y al redibujar/limpiar la selección fallaba
+  `NodeCoordinator.findCommonAncestor`. Se añadió `DesktopDialog { ... }` en
+  `ai.antigem.desktop` (`DesktopDialogSafety.kt`), que envuelve el contenido en `DisableSelection`
+  (registrar nulo), y se aplicó a todos los diálogos desktop (REA/confirmaciones, Codex, historial,
+  guardado sin enviar, GitHub, plugins, proveedores, documentos markdown, lightbox de imágenes, enlaces
+  y salidas completas). Los diálogos con texto seleccionable que crean su propio `Selectable` dentro
+  conservan la selección. En común se envolvió `ChatDropdownMenu` en `DisableSelection` (reproporciona
+  el `compositionLocalContext` del ancla en el overlay) y los `DropdownMenu` de OpenCode y Codex.
+- **`adb` sin VPN:** `https://dl.google.com/android/repository/platform-tools-latest-windows.zip`
+  devuelve 404 en algunas regiones; en `agy_ide_bridge/pkg/rea/rea.go` se añadió `adbMirrors` con
+  `redirector.gvt1.com`, `dl.google.com` y `mirrors.cloud.tencent.com/AndroidSDK/...` (todos el mismo
+  zip de platform-tools). `installAdb` los prueba en orden con `InstallZipTool`, manteniendo la
+  descarga reanudable `.rea-adb.zip.part`, y resume los errores de todos los espejos si fallan.
+- **`CERT_NOT_YET_VALID`:** `OpenCodeTranscript` reconoce el error (y el cuerpo HTTP de la respuesta)
+  y muestra título/mensaje localizados (`agent.openCodeTranscript.certificateNotYetValid` y `...Help`)
+  explicando que el reloj de Windows suele estar atrasado, con pasos para sincronizar hora/zona y
+  revisar VPN/proxy, conservando el detalle original. Se añadió `DesktopClockCheck` (cabecera `Date`
+  de `https://github.com/` por HTTPS en IO, con timeouts) y `Main.kt` muestra al arrancar el aviso
+  descartable `desktopAttach.clockSkewWarning` si el desfase supera 2 minutos. Claves nuevas en
+  `app/src/main/assets/i18n/en.json` y `desktop/desktopApp/src/main/resources/i18n/es.json`.
+- **Recortes de interfaz:** `DesktopLixHome` centra el contenido con `heightIn(min = viewport)` dentro
+  del scroll (sin peso que comprima en ventanas bajas) y el rail de iconos usa scroll si la altura es
+  menor de 430 dp; el estado de conexión del inicio muestra spinner mientras conecta y solo el botón
+  Reintentar cuando falla. En Ajustes, los chips de Apariencia y los botones de REA usan `FlowRow`
+  (varias filas) y el título usa elipsis. Aviso de advertencia descartable en `DesktopShell`.
+- **Publicado:** `pc-v1.0.15-phase1` ✅ (CI `52572280507`);
+  `AntiGem-Universal-PC-1.0.15-x64.exe` (182.480.384 bytes,
+  SHA-256 `404126602fd378c9fee4799f87a48e0db2fe97a35937940118d5ece67cccdbb1`).
+- **Pendiente:** verificar en Windows el reintento de respuesta y los diálogos/menús sobre el chat,
+  la instalación de `adb` sin VPN (y actualización sobre 1.0.14 conservando descargas `.part`),
+  el aviso de reloj desincronizado y el nuevo mensaje de `CERT_NOT_YET_VALID`, y el aspecto del inicio,
+  Ajustes y REA en ventanas pequeñas. Queda pendiente comprobar si la fecha real del PC del usuario está
+  atrasada (sincronizar hora en Windows resuelve el fallo de certificado).
+
 
 ## 1.0.14: REA en modo lazy, Node.js 24 portable y rea-agents/adb/rizin
 
