@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.WarningAmber
+import ai.antigem.desktop.DesktopDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -1298,6 +1299,7 @@ private fun DesktopPluginAlert(
     dismissButtons: (@Composable () -> Unit)? = null,
     onConfirm: () -> Unit,
 ) {
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1318,6 +1320,7 @@ private fun DesktopPluginAlert(
             else -> { { TextButton(onClick = onDismiss) { Text(dismissLabel) } } }
         },
     )
+    }
 }
 
 

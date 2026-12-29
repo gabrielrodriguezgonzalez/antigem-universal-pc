@@ -207,10 +207,13 @@ private fun DesktopLixRail(
     quit: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxHeight().width(64.dp)) {
+    val scrollable = maxHeight < 430.dp
     Column(
         Modifier
             .fillMaxHeight()
             .width(64.dp)
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -260,7 +263,7 @@ private fun DesktopLixRail(
         ) {
             nav.openSettings(DesktopNavigationController.SETTINGS_MAIN)
         }
-        Spacer(Modifier.weight(1f))
+        if (scrollable) Spacer(Modifier.height(18.dp)) else Spacer(Modifier.weight(1f))
         AppearanceMenuButton(appearance, onAppearanceChange)
         LixRailButton(
             icon = Icons.Outlined.Logout,
@@ -268,6 +271,7 @@ private fun DesktopLixRail(
             selected = false,
             onClick = quit,
         )
+    }
     }
 }
 
@@ -312,7 +316,8 @@ private fun DesktopLixCenter(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
+        val viewport = maxHeight
         // Soft gradient wash behind the orb, local to the home card.
         Box(
             Modifier
@@ -333,9 +338,15 @@ private fun DesktopLixCenter(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState()),
+        ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = viewport)
                 .padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -367,7 +378,6 @@ private fun DesktopLixCenter(
                 OpenCodeControlsBar(snapshot, openCode) { project -> nav.requestWorkspaceSwitch(project) }
                 Spacer(Modifier.height(8.dp))
             }
-            Box(Modifier.weight(1f, fill = false).heightIn(min = 40.dp))
             OpenCodeHomeOrb()
             Spacer(Modifier.height(18.dp))
             Column(
@@ -391,8 +401,11 @@ private fun DesktopLixCenter(
             }
             Spacer(Modifier.height(24.dp))
             if (!snapshot.sessionReady) {
-                val status = snapshot.status?.error?.takeIf { it.isNotBlank() }
+                val failure = snapshot.status?.error?.takeIf { it.isNotBlank() }
                     ?: snapshot.sessionError?.takeIf { it.isNotBlank() }
+                val connecting = failure == null &&
+                    (snapshot.openCodeState == OpenCodeState.CHECKING || snapshot.openCodeState == OpenCodeState.READY)
+                val status = failure
                     ?: if (snapshot.openCodeState != OpenCodeState.READY) snapshot.openCodeState.label else null
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -405,15 +418,20 @@ private fun DesktopLixCenter(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (connecting) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 status ?: L.desktopAttach.loading,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
+                                color = if (failure != null) colors.error else colors.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = { onRetryBridge?.invoke() ?: openCode.retryConnections() }) {
-                            Text(L.desktopAttach.retry)
+                        if (!connecting) {
+                            TextButton(onClick = { onRetryBridge?.invoke() ?: openCode.retryConnections() }) {
+                                Text(L.desktopAttach.retry)
+                            }
                         }
                     }
                 }
@@ -465,6 +483,7 @@ private fun DesktopLixCenter(
             Spacer(Modifier.height(14.dp))
             OpenCodeHomeContextBanner(snapshot)
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 }

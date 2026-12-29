@@ -1,5 +1,7 @@
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.DesktopDialog
+import androidx.compose.foundation.text.selection.DisableSelection
 import ai.antigem.data.agent.codex.*
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.o
@@ -331,6 +333,7 @@ internal fun DesktopPromptsDialog(
         }
     }
     val colors = MaterialTheme.colorScheme
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${L.desktopNav.prompts} · ${prompts.size}", fontWeight = FontWeight.SemiBold) },
@@ -372,6 +375,7 @@ internal fun DesktopPromptsDialog(
             TextButton(onClick = onDismiss) { Text(L.common.close) }
         },
     )
+    }
 }
 
 @Composable
@@ -442,11 +446,13 @@ private fun DropdownChoice(
             Text("$label: $current", maxLines = 1)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (text, action) ->
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = { expanded = false; action() },
-                )
+            DisableSelection {
+                options.forEach { (text, action) ->
+                    DropdownMenuItem(
+                        text = { Text(text) },
+                        onClick = { expanded = false; action() },
+                    )
+                }
             }
         }
     }

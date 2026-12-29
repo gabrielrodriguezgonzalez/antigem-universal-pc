@@ -4,6 +4,7 @@ package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.PromptText
 import ai.antigem.data.agent.opencode.*
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.desktop.render.DesktopMediaContext
 import ai.antigem.desktop.session.*
 import ai.antigem.i18n.L
@@ -89,9 +90,11 @@ internal fun Transferable.attachmentBatch(): AttachmentBatch? = when {
 
 @Composable
 internal fun ConfirmAction(label: String, warning: String, dismiss: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(onDismissRequest = dismiss, title = { Text(label) }, text = { Text(warning) },
-        confirmButton = { Button(onClick = { dismiss(); confirm() }) { Text(label) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } })
+    DesktopDialog {
+        AlertDialog(onDismissRequest = dismiss, title = { Text(label) }, text = { Text(warning) },
+            confirmButton = { Button(onClick = { dismiss(); confirm() }) { Text(label) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } })
+    }
 }
 
 @Composable

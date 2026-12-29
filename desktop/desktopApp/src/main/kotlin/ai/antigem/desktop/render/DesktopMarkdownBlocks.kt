@@ -1,5 +1,6 @@
 package ai.antigem.desktop.render
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.domain.model.ToolCall
 import ai.antigem.domain.model.ToolType
@@ -855,6 +856,7 @@ private fun DesktopCodeFullscreenDialog(
         }
     }
 
+    DesktopDialog {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -913,6 +915,7 @@ private fun DesktopCodeFullscreenDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -1712,6 +1715,7 @@ internal fun DesktopFullOutputDialog(
     val rows = remember(output) { toolOutputRows(output) }
     var copied by remember(output) { mutableStateOf(false) }
 
+    DesktopDialog {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1764,6 +1768,7 @@ internal fun DesktopFullOutputDialog(
                 }
             }
         }
+    }
     }
 }
 

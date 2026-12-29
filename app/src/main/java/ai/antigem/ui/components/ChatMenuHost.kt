@@ -16,6 +16,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -220,7 +221,11 @@ internal fun ChatDropdownMenu(
     val entry = remember(anchor, valueRow, kind, maxWidth, if (kind.fixedViewport) null else maxHeight, horizontalAlignment, fitContent) {
         ChatMenuEntry(anchor, { dismiss() }, { icon() }, valueRow, kind, maxWidth, maxHeight, horizontalAlignment, fitContent) {
             CompositionLocalProvider(context) {
-                CompositionLocalProvider(LocalMenuEntry provides host.menu) { rows() }
+                // The menu is rendered in the overlay host's layout hierarchy, not the caller's; the caller's
+                // selection registrar (chat feed SelectionContainer) would mix two hierarchies and crash on redraw.
+                DisableSelection {
+                    CompositionLocalProvider(LocalMenuEntry provides host.menu) { rows() }
+                }
             }
         }
     }

@@ -717,7 +717,7 @@ class OpenCodeTranscript(
         if (error != null) {
             val target = lastAssistant()
             if (target != null && target.error == null) setError(target, error) else if (target == null) {
-                addError(errorTitle(error), error.str("message").orEmpty())
+                addError(errorTitle(error), errorMessage(error))
             }
         }
     }
@@ -746,8 +746,30 @@ class OpenCodeTranscript(
 
     private fun setError(msg: Msg, err: JsonObject) {
         msg.errorTitle = errorTitle(err)
-        msg.error = err.str("message") ?: err.toString()
+        msg.error = errorMessage(err)
         msg.errorAuth = isAuthError(err)
+    }
+
+    /** Detail plus any response body, used to recognise TLS/clock failures the provider reports in different fields. */
+    private fun errorSearchText(err: JsonObject): String =
+        err.str("message").orEmpty() + " " + err.o("response").str("body").orEmpty()
+
+    /**
+     * The provider's TLS handshake failed because its certificate's notBefore is in the future for this PC.
+     * In practice the Windows clock is behind (fresh certificates fail, older ones still work); the raw error
+     * message does not say how to fix it and OpenCode's generic CA hint sends users down the wrong path.
+     */
+    private fun isCertificateNotYetValid(err: JsonObject): Boolean {
+        val lower = errorSearchText(err).lowercase()
+        return "cert_not_yet_valid" in lower || "notyetvalid" in lower ||
+            "certificate is not yet valid" in lower || "certificate is not valid yet" in lower
+    }
+
+    private fun errorMessage(err: JsonObject): String {
+        val detail = err.str("message") ?: err.toString()
+        return if (isCertificateNotYetValid(err)) {
+            L.agent.openCodeTranscript.certificateNotYetValidHelp + "\n" + detail
+        } else detail
     }
 
     private fun isAuthError(err: JsonObject): Boolean {
@@ -759,6 +781,7 @@ class OpenCodeTranscript(
     }
 
     private fun errorTitle(err: JsonObject): String = when {
+        isCertificateNotYetValid(err) -> L.agent.openCodeTranscript.certificateNotYetValid
         err.str("type")?.contains("rate-limit") == true -> L.agent.openCodeTranscript.rateLimited
         err.str("type")?.contains("auth") == true -> L.agent.openCodeTranscript.notSignedInToTheProvider
         err.str("type")?.startsWith("provider") == true -> L.agent.openCodeTranscript.providerError

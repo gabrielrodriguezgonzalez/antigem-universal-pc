@@ -13987,7 +13987,10 @@
     "desktopRea.progress": "Instalando {stage}…",
     "desktopRea.externalNotice": "objdump, hermes-dec, gdb y binwalk son herramientas opcionales que se instalan fuera de AntiGem en Windows. adb, fastboot y rizin se instalan automáticamente.",
     "desktopRea.lazyMode": "Las herramientas se ofrecen bajo demanda (rea_tools → rea_tool_info → rea_call), así REA gasta muy pocos tokens de contexto en el chat.",
-    "desktopRea.bridgeOffline": "Conecta el bridge local para instalar REA."
+    "desktopRea.bridgeOffline": "Conecta el bridge local para instalar REA.",
+    "agent.openCodeTranscript.certificateNotYetValid": "Reloj del PC desincronizado",
+    "agent.openCodeTranscript.certificateNotYetValidHelp": "El certificado del proveedor aún no es válido según el reloj de este PC, lo que normalmente significa que la hora de Windows está atrasada. Abre Configuración → Hora e idioma → Fecha y hora, activa la hora y la zona horaria automáticas, pulsa «Sincronizar ahora» y vuelve a intentarlo. Si tienes una VPN o proxy activo, comprueba también que no esté interceptando HTTPS.",
+    "desktopAttach.clockSkewWarning": "El reloj del PC está desincronizado. Abre Configuración de Windows → Hora e idioma → Fecha y hora, activa la hora automática, pulsa «Sincronizar ahora» y vuelve a intentarlo; los certificados pueden rechazarse hasta corregir la hora."
   },
   "sources": {
     "common.ok": "9dc",

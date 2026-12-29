@@ -2,6 +2,7 @@
 // (AgentAppShell.kt, TopBarBackdrop.kt, ConversationPaneChrome.kt; GPL-3.0).
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.desktop.GitHubProvisioner
 import ai.antigem.desktop.LocalBridgeState
 import ai.antigem.desktop.OpenCodeProvisioner
@@ -118,6 +119,8 @@ internal fun DesktopShell(
     var showPromptsDialog by remember { mutableStateOf(false) }
     var headerRenameTarget by remember { mutableStateOf<Conversation?>(null) }
     var headerDeleteTarget by remember { mutableStateOf<Conversation?>(null) }
+    var warningDismissed by remember(warning) { mutableStateOf(false) }
+    val visibleWarning = warning?.takeUnless { warningDismissed }
 
     // Bind profile-scoped history preferences (pins, grouping, archive) when a profile attaches or restores.
     val activeProfileRef = workspaceState.target?.reference
@@ -377,9 +380,12 @@ internal fun DesktopShell(
                         quit()
                     }
                 },
-                warning = warning,
+                warning = visibleWarning,
                 notice = listOfNotNull(nav.layoutResetNotice, nav.deepLinkNotice).joinToString(" · ").ifBlank { null },
-                onDismissNotices = nav::dismissNotices,
+                onDismissNotices = {
+                    warningDismissed = true
+                    nav.dismissNotices()
+                },
                 layoutMode = layoutMode,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -541,7 +547,7 @@ internal fun DesktopShell(
             }
 
             // Non-blocking notice banners (deep-link rejection, layout reset, restore warning)
-            listOfNotNull(warning, nav.layoutResetNotice, nav.deepLinkNotice).forEach { message ->
+            listOfNotNull(visibleWarning, nav.layoutResetNotice, nav.deepLinkNotice).forEach { message ->
                 Surface(
                     color = AppColors.warningContainer,
                     modifier = Modifier.fillMaxWidth().testTag("shell-notice-banner"),
@@ -556,7 +562,10 @@ internal fun DesktopShell(
                             color = colors.onSurface,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = nav::dismissNotices) { Text(L.common.close) }
+                        TextButton(onClick = {
+                            warningDismissed = true
+                            nav.dismissNotices()
+                        }) { Text(L.common.close) }
                     }
                 }
             }
@@ -675,6 +684,7 @@ internal fun DesktopShell(
 
     // Unsaved buffer guard dialog
     nav.pendingGuard?.let { pending ->
+        DesktopDialog {
         AlertDialog(
             onDismissRequest = nav::cancelGuard,
             title = { Text(L.desktopNav.unsavedTitle, fontWeight = FontWeight.SemiBold) },
@@ -704,6 +714,7 @@ internal fun DesktopShell(
                 ) { Text(L.desktopNav.stayHere) }
             },
         )
+        }
     }
 }
 

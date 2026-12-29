@@ -1,5 +1,6 @@
 package ai.antigem.desktop.render
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.data.media.DesktopInlineMediaCache
 import ai.antigem.data.media.InlineMediaCache
 import ai.antigem.domain.chat.TrajectoryProcessor
@@ -224,6 +225,7 @@ internal fun DesktopMarkdownDocDialog(
     val selectionHost = LocalUiSelectionHost.current
     var copied by remember(markdown) { mutableStateOf(false) }
 
+    DesktopDialog {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -262,6 +264,7 @@ internal fun DesktopMarkdownDocDialog(
                 }
             }
         }
+    }
     }
 }
 

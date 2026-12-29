@@ -1,5 +1,6 @@
 package ai.antigem.desktop.render
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ChatMono
@@ -135,6 +136,7 @@ internal fun DesktopFileLinkDialog(
         } else null
     }
 
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -230,6 +232,7 @@ internal fun DesktopFileLinkDialog(
             TextButton(onClick = onDismiss) { Text(L.common.close) }
         },
     )
+    }
 }
 
 internal fun formatDesktopBytes(bytes: Long): String {

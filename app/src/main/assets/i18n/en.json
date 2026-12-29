@@ -13541,7 +13541,10 @@
     "desktopRea.progress": "Installing {stage}…",
     "desktopRea.externalNotice": "objdump, hermes-dec, gdb and binwalk are optional tools installed outside AntiGem on Windows. adb, fastboot and rizin are installed automatically.",
     "desktopRea.lazyMode": "Tools are offered on demand (rea_tools → rea_tool_info → rea_call), so REA uses very few context tokens in chat.",
-    "desktopRea.bridgeOffline": "Attach to the local bridge to install REA."
+    "desktopRea.bridgeOffline": "Attach to the local bridge to install REA.",
+    "agent.openCodeTranscript.certificateNotYetValid": "PC clock out of sync",
+    "agent.openCodeTranscript.certificateNotYetValidHelp": "The provider's certificate is not valid yet according to this PC's clock, which usually means the Windows clock is behind. Open Settings → Time & language → Date & time, turn on automatic time and time zone, click Sync now, then retry. If a VPN or proxy is active, also make sure it is not intercepting HTTPS.",
+    "desktopAttach.clockSkewWarning": "Your PC clock is out of sync. Open Windows Settings → Time & language → Date & time, enable automatic time, click Sync now and retry; certificates may be rejected until the clock is fixed."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

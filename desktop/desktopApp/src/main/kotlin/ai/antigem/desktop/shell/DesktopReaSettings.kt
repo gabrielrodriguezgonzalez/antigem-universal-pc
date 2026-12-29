@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 // Desktop Settings → Rea, ingeniería inversa: portable Windows REA toolchain (bridge /api/rea/*).
 // Uses the same authenticated local bridge transport as DesktopPluginsSettings and follows the shared
 // Settings design rules (grouped cards, plain 24 dp outline icons, title-only navigation links).
@@ -151,7 +152,7 @@ internal fun DesktopReaSettingsContent(
                 if (client == null) {
                     Text(L.desktopRea.bridgeOffline, style = MaterialTheme.typography.bodySmall, color = colors.error)
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = { action("POST", "install", """{"preset":"android"}""") },
                             enabled = !installing && !busy,
@@ -229,7 +230,7 @@ internal fun DesktopReaSettingsContent(
                     tag = "settings-rea-groups",
                     onClick = onOpenPlugins,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = { action("POST", "doctor") },
                         enabled = !busy && ready,
@@ -260,7 +261,7 @@ internal fun DesktopReaSettingsContent(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
                         onClick = { action("POST", "mcp") },
                         enabled = !busy && ready,

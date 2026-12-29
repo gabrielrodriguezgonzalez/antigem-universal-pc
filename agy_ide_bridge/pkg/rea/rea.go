@@ -37,7 +37,7 @@ const (
 	jadxURL         = "https://github.com/1013503897/jadx-headless-mcp/releases/download/v" + jadxVersion + "/" + jadxAsset
 	apktoolFallback = "3.0.3"
 	javaURL         = "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse"
-	adbURL          = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+	adbURL          = "https://redirector.gvt1.com/edgedl/android/repository/platform-tools-latest-windows.zip"
 	rizinVersion    = "0.9.1"
 	rizinURL        = "https://github.com/rizinorg/rizin/releases/download/v" + rizinVersion + "/rizin-windows-shared64-v" + rizinVersion + ".zip"
 	maxJavaZipSize  = int64(260 << 20)
@@ -48,6 +48,15 @@ const (
 	installTimeout  = 45 * time.Minute
 	mcpServerName   = "rea"
 )
+
+// adbMirrors are tried in order: Google serves 404 to some regions (where dl.google.com is blocked or
+// unavailable), while its redirector CDN and the Tencent Android SDK mirror keep serving the same archive
+// without a VPN. All entries are the platform-tools-latest-windows zip for the same release stream.
+var adbMirrors = []string{
+	adbURL,
+	"https://dl.google.com/android/repository/platform-tools-latest-windows.zip",
+	"https://mirrors.cloud.tencent.com/AndroidSDK/platform-tools-latest-windows.zip",
+}
 
 // Preset component sets, mirroring rea-setup.sh's "android" and "all" groups.
 var (
@@ -558,13 +567,21 @@ func (m *Manager) installAdb(ctx context.Context, p paths, report github.Progres
 		return nil
 	}
 	dest := filepath.Join(p.reaDir, "adb")
-	if err := github.InstallZipTool(ctx, adbURL, dest, maxAdbZipSize, "rea-adb", report); err != nil {
-		return fmt.Errorf("could not install Android platform-tools (adb/fastboot): %w", err)
+	var failures []string
+	for _, url := range adbMirrors {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := github.InstallZipTool(ctx, url, dest, maxAdbZipSize, "rea-adb", report)
+		if err == nil {
+			if adbExe(p) != "" {
+				return nil
+			}
+			err = errors.New("extracted but adb.exe was not found")
+		}
+		failures = append(failures, url+": "+err.Error())
 	}
-	if adbExe(p) == "" {
-		return errors.New("platform-tools were extracted but adb.exe was not found")
-	}
-	return nil
+	return fmt.Errorf("could not install Android platform-tools (adb/fastboot) from any mirror: %s", strings.Join(failures, "; "))
 }
 
 func (m *Manager) installJar(ctx context.Context, url, cachePath, dest, kind string, report github.ProgressFunc) error {

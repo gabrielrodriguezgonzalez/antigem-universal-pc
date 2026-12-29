@@ -3,6 +3,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.HiddenChats
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.data.remote.HostFileUri
 import ai.antigem.desktop.render.DesktopConversationExporter
 import ai.antigem.desktop.session.Editor
@@ -1098,6 +1099,7 @@ internal fun DesktopRenameChatDialog(
     onSave: (String) -> Unit,
 ) {
     var title by remember(conversation.id) { mutableStateOf(conversation.title) }
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(L.drawer.chatHistoryDrawer.renameChat, fontWeight = FontWeight.SemiBold) },
@@ -1119,6 +1121,7 @@ internal fun DesktopRenameChatDialog(
             TextButton(onClick = onDismiss) { Text(L.common.cancel) }
         },
     )
+    }
 }
 
 @Composable
@@ -1128,6 +1131,7 @@ internal fun DesktopDeleteChatDialog(
     onConfirm: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(L.drawer.chatHistoryDrawer.deleteConversation, fontWeight = FontWeight.SemiBold) },
@@ -1150,6 +1154,7 @@ internal fun DesktopDeleteChatDialog(
             TextButton(onClick = onDismiss) { Text(L.common.cancel) }
         },
     )
+    }
 }
 
 private class DesktopMessageScan(val chats: List<Conversation>) {
@@ -1213,6 +1218,7 @@ internal fun DesktopHistorySearchDialog(
     }
     val results = matches.orEmpty()
     val colors = MaterialTheme.colorScheme
+    DesktopDialog {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.widthIn(max = 580.dp).fillMaxWidth(0.92f).fillMaxHeight(0.84f).testTag("desktop-search-dialog"),
@@ -1360,6 +1366,7 @@ internal fun DesktopHistorySearchDialog(
                 }
             }
         }
+    }
     }
 }
 

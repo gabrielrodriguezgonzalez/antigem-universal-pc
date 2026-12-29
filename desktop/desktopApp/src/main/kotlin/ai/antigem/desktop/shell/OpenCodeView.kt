@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.PromptText
+import androidx.compose.foundation.text.selection.DisableSelection
 import ai.antigem.data.agent.opencode.OpenCodeSettings
 import ai.antigem.data.agent.opencode.OpenCodeState
 import ai.antigem.data.agent.opencode.OpenCodeTranscript
@@ -493,21 +494,23 @@ private fun OpenCodeDropdown(
             Text("$label: $current", maxLines = 1)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    leadingIcon = option.icon?.let { icon ->
-                        {
-                            Icon(
-                                icon,
-                                null,
-                                modifier = Modifier.size(18.dp),
-                                tint = option.tint ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    onClick = { expanded = false; option.action() },
-                )
+            DisableSelection {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        leadingIcon = option.icon?.let { icon ->
+                            {
+                                Icon(
+                                    icon,
+                                    null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = option.tint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        onClick = { expanded = false; option.action() },
+                    )
+                }
             }
         }
     }

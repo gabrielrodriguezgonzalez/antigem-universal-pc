@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import ai.antigem.desktop.DesktopDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -237,6 +238,7 @@ internal fun GitHubSettingsContent(
     }
 
     if (confirmSignOut) {
+        DesktopDialog {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text(L.settings.gitHub.signOutOfGithub) },
@@ -251,6 +253,7 @@ internal fun GitHubSettingsContent(
                 TextButton(onClick = { confirmSignOut = false }) { Text(L.common.cancel) }
             },
         )
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

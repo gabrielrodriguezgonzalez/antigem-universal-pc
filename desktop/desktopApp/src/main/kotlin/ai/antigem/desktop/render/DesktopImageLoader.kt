@@ -1,5 +1,6 @@
 package ai.antigem.desktop.render
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.data.media.DesktopInlineMediaCache
 import ai.antigem.data.remote.HostFileUri
 import ai.antigem.i18n.L
@@ -676,6 +677,7 @@ internal fun DesktopImageLightboxDialog(
     dimensions: String,
     onDismiss: () -> Unit,
 ) {
+    DesktopDialog {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -713,5 +715,6 @@ internal fun DesktopImageLightboxDialog(
                 }
             }
         }
+    }
     }
 }

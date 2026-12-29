@@ -2,6 +2,7 @@
 
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.DesktopDialog
 import ai.antigem.data.agent.opencode.OpenCodeAuth
 import ai.antigem.data.agent.opencode.OpenCodeBridgeClient
 import ai.antigem.data.agent.opencode.OpenCodeCustomModel
@@ -748,6 +749,7 @@ private fun AllProvidersDialog(
     val colors = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
     val shown = list.filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
+    DesktopDialog {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.widthIn(max = 580.dp).fillMaxWidth(0.92f).fillMaxHeight(0.84f),
@@ -809,6 +811,7 @@ private fun AllProvidersDialog(
                 }
             }
         }
+    }
     }
 }
 
@@ -877,6 +880,7 @@ private fun ProviderSignInDialog(
         }
     }
 
+    DesktopDialog {
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1184,6 +1188,7 @@ private fun ProviderSignInDialog(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1279,6 +1284,7 @@ private fun RenameProviderAccountDialog(
         }
     }
 
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(L.opencode.providers.renameAccount, fontWeight = FontWeight.Bold) },
@@ -1311,6 +1317,7 @@ private fun RenameProviderAccountDialog(
             TextButton(enabled = !saving, onClick = onDismiss) { Text(L.common.cancel) }
         },
     )
+    }
 }
 
 @Composable
@@ -1324,6 +1331,7 @@ private fun DisconnectProviderAccountDialog(
     var busy by remember(target.id) { mutableStateOf(false) }
     var error by remember(target.id) { mutableStateOf<String?>(null) }
 
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(L.opencode.providers.disconnectAccountTitle(target.label), fontWeight = FontWeight.Bold) },
@@ -1354,6 +1362,7 @@ private fun DisconnectProviderAccountDialog(
             TextButton(enabled = !busy, onClick = onDismiss) { Text(L.common.cancel) }
         },
     )
+    }
 }
 
 @Composable
@@ -1366,6 +1375,7 @@ private fun RemoveCustomProviderDialog(
     val scope = rememberCoroutineScope()
     var busy by remember(provider.id) { mutableStateOf(false) }
     var error by remember(provider.id) { mutableStateOf<String?>(null) }
+    DesktopDialog {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(L.settings.agents.remove(provider.name), fontWeight = FontWeight.Bold) },
@@ -1396,6 +1406,7 @@ private fun RemoveCustomProviderDialog(
             TextButton(enabled = !busy, onClick = onDismiss) { Text(L.common.cancel) }
         },
     )
+    }
 }
 
 @Composable
@@ -1530,6 +1541,7 @@ private fun CustomProviderDialog(
         }
     }
 
+    DesktopDialog {
     Dialog(
         onDismissRequest = { tryClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1758,8 +1770,10 @@ private fun CustomProviderDialog(
             }
         }
     }
+    }
 
     if (confirmClose) {
+    DesktopDialog {
         AlertDialog(
             onDismissRequest = { confirmClose = false },
             title = { Text(L.settings.agents.unsaved, fontWeight = FontWeight.Bold) },
@@ -1774,6 +1788,7 @@ private fun CustomProviderDialog(
                 TextButton(onClick = { confirmClose = false }) { Text(L.common.cancel) }
             },
         )
+    }
     }
 }
 

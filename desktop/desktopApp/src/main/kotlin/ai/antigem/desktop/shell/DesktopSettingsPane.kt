@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.codex.CodexPolicy
@@ -50,6 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.awt.Component
 import kotlin.math.roundToInt
@@ -128,6 +130,8 @@ internal fun DesktopSettingsPane(
                     title,
                     style = ChatType.title,
                     color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
@@ -323,7 +327,7 @@ private fun DesktopAppearanceSettingsContent(
     SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(L.settings.eta.colors, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(DesktopThemeMode.SYSTEM, DesktopThemeMode.LIGHT, DesktopThemeMode.DARK).forEach { mode ->
                     FilterChip(
                         selected = appearance.themeMode == mode,
@@ -343,7 +347,7 @@ private fun DesktopAppearanceSettingsContent(
             }
             SettingsSwitchRow(L.settings.eta.monet, appearance.monet, tag = "settings-monet-switch") { onChange(appearance.copy(monet = it)) }
             if (appearance.monet) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(Palette.TONAL_SPOT, Palette.VIBRANT, Palette.EXPRESSIVE, Palette.NEUTRAL).forEach { palette ->
                         FilterChip(
                             selected = appearance.palette.equals(palette.name, ignoreCase = true),
@@ -352,7 +356,7 @@ private fun DesktopAppearanceSettingsContent(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(Accent.BLUE, Accent.TEAL, Accent.GREEN, Accent.ORANGE, Accent.PURPLE).forEach { accent ->
                         FilterChip(
                             selected = appearance.accent.equals(accent.name, ignoreCase = true),

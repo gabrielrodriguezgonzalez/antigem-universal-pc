@@ -139,6 +139,12 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
         }
         var closing by remember { mutableStateOf(false) }
         var bridgeAttempt by remember { mutableStateOf(0) }
+        var clockWarning by remember(language.version) { mutableStateOf<String?>(null) }
+        LaunchedEffect(language.version) {
+            if (withContext(Dispatchers.IO) { DesktopClockCheck.isOutOfSync() }) {
+                clockWarning = L.desktopAttach.clockSkewWarning
+            }
+        }
 
         // Windows installer core: start the bundled Go bridge once, then attach the saved loopback profile
         // (or create a fresh one) so the window is usable without manual configuration.
@@ -308,7 +314,10 @@ private fun runApp(args: Array<String>, roots: DesktopRoots) {
                     nav = nav,
                     preferences = profiles.preferences,
                     restored = latest,
-                    warning = if (unavailable || appearanceUnavailable) L.desktopAttach.restore else null,
+                    warning = listOfNotNull(
+                        if (unavailable || appearanceUnavailable) L.desktopAttach.restore else null,
+                        clockWarning,
+                    ).joinToString(" · ").ifBlank { null },
                     appearance = appearance,
                     onAppearanceChange = { appearance = it.normalized() },
                     selected = { profile, endpoint ->
