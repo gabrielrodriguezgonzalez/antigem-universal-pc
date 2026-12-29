@@ -17,6 +17,9 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,18 +183,16 @@ internal fun ComposerPanel(snapshot: DesktopCodexSnapshot, controller: DesktopCo
                     }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(ComposerCornerRadius),
-                color = colors.surfaceContainer,
-                border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().heightIn(min = ComposerMinTotalHeight)
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = ComposerMinTotalHeight)
+                    .desktopComposerPanel()
                     .dragAndDropTarget({ event ->
                         val data = event.awtTransferable
                         input.pending == null && !input.sending && (data.isDataFlavorSupported(DataFlavor.javaFileListFlavor) ||
                             data.isDataFlavorSupported(DataFlavor.imageFlavor))
                     }, drop),
             ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                     input.error?.let { error ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(error, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
@@ -259,23 +260,43 @@ internal fun ComposerPanel(snapshot: DesktopCodexSnapshot, controller: DesktopCo
                         },
                     )
                     if (help) Text(C.shortcuts, style = ChatType.subtitle, color = colors.onSurfaceVariant)
-                    FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(enabled = pending == null && !input.sending, onClick = {
-                            val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
-                            try {
-                                picker.isMultipleMode = true
-                                picker.isVisible = true
-                                if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
-                            } finally { picker.dispose() }
-                            input.focusRequest++
-                        }) { Text(C.attach) }
-                        TextButton({ help = !help }) { Text(C.keys) }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DesktopComposerIconButton(
+                            icon = Icons.Outlined.AttachFile,
+                            label = C.attach,
+                            enabled = pending == null && !input.sending,
+                            onClick = {
+                                val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
+                                try {
+                                    picker.isMultipleMode = true
+                                    picker.isVisible = true
+                                    if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
+                                } finally { picker.dispose() }
+                                input.focusRequest++
+                            },
+                        )
+                        DesktopComposerIconButton(
+                            icon = Icons.Outlined.Keyboard,
+                            label = C.keys,
+                            onClick = { help = !help },
+                        )
+                        Spacer(Modifier.weight(1f))
                         if (snapshot.isStreaming) {
-                            TextButton({ stopping = true }, enabled = snapshot.turn != null) { Text(C.stop, color = colors.error) }
+                            DesktopComposerStopButton(
+                                onClick = { stopping = true },
+                                enabled = snapshot.turn != null,
+                            )
                         }
-                        Button(onClick = ::send, enabled = canSend) {
-                            Text(if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send)
-                        }
+                        DesktopComposerSendButton(
+                            enabled = canSend,
+                            queue = snapshot.isStreaming || snapshot.queueView != null,
+                            label = if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send,
+                            onClick = ::send,
+                        )
                     }
                 }
             }

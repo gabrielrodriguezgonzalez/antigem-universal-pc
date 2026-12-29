@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -188,16 +189,15 @@ internal fun OpenCodeChatPane(
 
     EtaSurface(chatScheme) {
         val colors = MaterialTheme.colorScheme
-        Column(
-            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).testTag("desktop-chat-stage"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        val density = LocalDensity.current
+        var footerHeight by remember { mutableStateOf(0.dp) }
+        Column(modifier.fillMaxSize().testTag("desktop-chat-stage")) {
             if (snapshot.disabled) {
-                Text(C.disabled, color = colors.error)
+                Text(C.disabled, color = colors.error, modifier = Modifier.padding(16.dp))
                 return@Column
             }
             if (snapshot.probing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(Modifier.padding(16.dp).fillMaxWidth())
                 return@Column
             }
             if (snapshot.sessionBusy) {
@@ -205,7 +205,7 @@ internal fun OpenCodeChatPane(
                     shape = RoundedCornerShape(12.dp),
                     color = AppColors.warningContainer,
                     border = BorderStroke(1.dp, AppColors.warning),
-                    modifier = Modifier.fillMaxWidth().testTag("session-busy-banner"),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().testTag("session-busy-banner"),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(L.desktopNav.sessionBusyTitle, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
@@ -220,7 +220,7 @@ internal fun OpenCodeChatPane(
                     shape = RoundedCornerShape(10.dp),
                     color = AppColors.warningContainer,
                     border = BorderStroke(1.dp, AppColors.warning),
-                    modifier = Modifier.fillMaxWidth().testTag("missing-workspace-banner"),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().testTag("missing-workspace-banner"),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -232,26 +232,34 @@ internal fun OpenCodeChatPane(
                 }
             }
             snapshot.storageProblem?.let {
-                Text("${L.desktopOpenCode.storageProblem} (${it.name})", color = colors.error)
+                Text("${L.desktopOpenCode.storageProblem} (${it.name})", color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             snapshot.sessionError?.let {
-                Text(it, color = colors.error)
+                Text(it, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             if (!snapshot.sessionReady) {
-                snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = colors.error)
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = colors.error)
+                    }
+                    if (snapshot.openCodeState != OpenCodeState.READY) {
+                        Text(snapshot.openCodeState.label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
                 }
-                if (snapshot.openCodeState != OpenCodeState.READY) {
-                    Text(snapshot.openCodeState.label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
                 return@Column
             }
             if (snapshot.openCodeState.isBlocking) {
-                Text(snapshot.openCodeState.label, color = colors.error, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    snapshot.openCodeState.label,
+                    color = colors.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
             }
-
-            OpenCodeControlsBar(snapshot, controller, onSelectWorkspace)
 
             val current = snapshot.currentConversation
             // The real empty start of a conversation: loaded, idle and with no messages yet.
@@ -266,107 +274,117 @@ internal fun OpenCodeChatPane(
                     }
                 }
             } else if (home) {
-                snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
-                blockedLinkNotice?.let { notice ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                    blockedLinkNotice?.let { notice ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "${L.desktopRender.blockedLink}: $notice",
+                                color = colors.error,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.widthIn(max = 620.dp).padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            "${L.desktopRender.blockedLink}: $notice",
-                            color = colors.error,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(1f),
+                            L.desktopHome.greeting,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            textAlign = TextAlign.Center,
                         )
-                        TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
+                        Text(
+                            L.desktopHome.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
                     }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(
-                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    FlowRow(
+                        Modifier.widthIn(max = MaxChatContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Spacer(Modifier.height(6.dp))
-                        OpenCodeHomeOrb()
-                        Column(
-                            modifier = Modifier.widthIn(max = 580.dp).padding(horizontal = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                L.desktopHome.greeting,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onSurface,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                L.desktopHome.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                        FlowRow(
-                            Modifier.widthIn(max = MaxChatContentWidth).fillMaxWidth().padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            val editable = snapshot.input != null
-                            OpenCodeSuggestionCard(
-                                icon = Icons.Outlined.Search,
-                                title = L.desktopHome.suggestionExploreTitle,
-                                text = L.desktopHome.suggestionExploreText,
-                                enabled = editable,
-                                onClick = {
-                                    controller.editDraft(L.desktopHome.suggestionExplorePrompt)
-                                    snapshot.input?.let { it.focusRequest++ }
-                                },
-                            )
-                            OpenCodeSuggestionCard(
-                                icon = Icons.Outlined.Lightbulb,
-                                title = L.desktopHome.suggestionPlanTitle,
-                                text = L.desktopHome.suggestionPlanText,
-                                enabled = editable,
-                                onClick = {
-                                    controller.editDraft(L.desktopHome.suggestionPlanPrompt)
-                                    snapshot.input?.let { it.focusRequest++ }
-                                },
-                            )
-                            OpenCodeSuggestionCard(
-                                icon = Icons.Outlined.CheckCircle,
-                                title = L.desktopHome.suggestionReviewTitle,
-                                text = L.desktopHome.suggestionReviewText,
-                                enabled = editable,
-                                onClick = {
-                                    controller.editDraft(L.desktopHome.suggestionReviewPrompt)
-                                    snapshot.input?.let { it.focusRequest++ }
-                                },
-                            )
-                        }
-                        OpenCodeHomeContextBanner(snapshot)
-                        key(snapshot.input) {
-                            OpenCodeQueuePanel(snapshot, controller)
-                            OpenCodeComposerPanel(snapshot, controller, parent, home = true)
-                        }
-                        Spacer(Modifier.height(6.dp))
+                        val editable = snapshot.input != null
+                        OpenCodeSuggestionCard(
+                            icon = Icons.Outlined.Search,
+                            title = L.desktopHome.suggestionExploreTitle,
+                            text = L.desktopHome.suggestionExploreText,
+                            enabled = editable,
+                            onClick = {
+                                controller.editDraft(L.desktopHome.suggestionExplorePrompt)
+                                snapshot.input?.let { it.focusRequest++ }
+                            },
+                        )
+                        OpenCodeSuggestionCard(
+                            icon = Icons.Outlined.Lightbulb,
+                            title = L.desktopHome.suggestionPlanTitle,
+                            text = L.desktopHome.suggestionPlanText,
+                            enabled = editable,
+                            onClick = {
+                                controller.editDraft(L.desktopHome.suggestionPlanPrompt)
+                                snapshot.input?.let { it.focusRequest++ }
+                            },
+                        )
+                        OpenCodeSuggestionCard(
+                            icon = Icons.Outlined.CheckCircle,
+                            title = L.desktopHome.suggestionReviewTitle,
+                            text = L.desktopHome.suggestionReviewText,
+                            enabled = editable,
+                            onClick = {
+                                controller.editDraft(L.desktopHome.suggestionReviewPrompt)
+                                snapshot.input?.let { it.focusRequest++ }
+                            },
+                        )
                     }
+                    OpenCodeHomeContextBanner(snapshot)
+                    Box(Modifier.widthIn(max = MaxChatContentWidth).fillMaxWidth()) {
+                        OpenCodeControlsBar(snapshot, controller, onSelectWorkspace)
+                    }
+                    key(snapshot.input) {
+                        OpenCodeQueuePanel(snapshot, controller)
+                        OpenCodeComposerPanel(snapshot, controller, parent, home = true)
+                    }
+                    Spacer(Modifier.height(6.dp))
                 }
             } else {
                 if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
                 snapshot.conversationError?.let { error ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(error, Modifier.weight(1f), color = colors.error)
                         TextButton({ selectionHost.copyText(C.threads, error) }) { Text(L.common.copy) }
                     }
                 }
-                if (snapshot.isStreaming) Text(C.working, style = ChatType.subtitle, color = colors.primary)
-                snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                snapshot.notice?.let {
+                    Text(
+                        it,
+                        color = AppColors.warning,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
                 blockedLinkNotice?.let { notice ->
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -399,6 +417,7 @@ internal fun OpenCodeChatPane(
                                 loadOlder = { controller.loadOlder(owner, current.id) },
                                 trim = { controller.trimFeed(owner, current.id) },
                                 loadFailed = snapshot.conversationError != null,
+                                bottomPadding = footerHeight,
                                 modifier = Modifier.fillMaxSize(),
                                 jumpToMessageKey = jumpToMessageKey,
                                 onJumpHandled = { jumpToMessageKey = null },
@@ -416,22 +435,34 @@ internal fun OpenCodeChatPane(
                             }
                         }
                     }
-                }
-
-                if (snapshot.pendingPermissions.isNotEmpty()) {
-                    key(snapshot.feedOwner, current.id) {
-                        OpenCodeApprovalsPanel(snapshot, controller)
+                    DesktopChatFooter(
+                        modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged {
+                            footerHeight = with(density) { it.height.toDp() }
+                        },
+                    ) {
+                        if (snapshot.isStreaming) {
+                            Text(
+                                C.working,
+                                style = ChatType.subtitle,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                        OpenCodeControlsBar(snapshot, controller, onSelectWorkspace)
+                        if (snapshot.pendingPermissions.isNotEmpty()) {
+                            key(snapshot.feedOwner, current.id) {
+                                OpenCodeApprovalsPanel(snapshot, controller)
+                            }
+                        }
+                        key(snapshot.input) {
+                            OpenCodeQueuePanel(snapshot, controller)
+                            OpenCodeComposerPanel(snapshot, controller, parent)
+                        }
+                        snapshot.lastToast?.let {
+                            Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
-
-                key(snapshot.input) {
-                    OpenCodeQueuePanel(snapshot, controller)
-                    OpenCodeComposerPanel(snapshot, controller, parent)
-                }
-            }
-
-            snapshot.lastToast?.let {
-                Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -487,12 +518,13 @@ private fun OpenCodeDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(
-            onClick = { if (options.isNotEmpty()) expanded = true },
+        DesktopControlChip(
+            text = "$label · $current",
+            showChevron = true,
+            enabled = options.isNotEmpty(),
+            onClick = { expanded = true },
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
-        ) {
-            Text("$label: $current", maxLines = 1)
-        }
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DisableSelection {
                 options.forEach { option ->
@@ -526,7 +558,7 @@ internal fun OpenCodeControlsBar(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OpenCodeDropdown(
@@ -592,24 +624,22 @@ internal fun OpenCodeControlsBar(
                 )
             }
             if (canTurnOff || thinkingOff) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = !thinkingOff,
-                        onCheckedChange = { enabled ->
-                            controller.setVariant(if (!enabled) "none" else if (binary) levels.single() else null)
-                        },
-                    )
-                    Text(L.common.thinking, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
-                }
+                DesktopControlChip(
+                    text = L.common.thinking,
+                    leadingIcon = if (!thinkingOff) Icons.Outlined.Check else Icons.Outlined.Lightbulb,
+                    leadingTint = OpenCodeAccent,
+                    selected = !thinkingOff,
+                    onClick = {
+                        controller.setVariant(if (thinkingOff) (if (binary) levels.single() else null) else "none")
+                    },
+                )
             } else if (variants.isNotEmpty() || model?.supportsThinking == true) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = OpenCodeAccent)
-                    Text(
-                        "${L.common.thinking} · ${L.common.on}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurface,
-                    )
-                }
+                DesktopControlChip(
+                    text = "${L.common.thinking} · ${L.common.on}",
+                    leadingIcon = Icons.Outlined.Lightbulb,
+                    leadingTint = OpenCodeAccent,
+                    selected = true,
+                )
             }
             if (variants.isNotEmpty() && !canTurnOff && !thinkingOff) {
                 val modelName = model?.displayName ?: L.opencode.chatUi.thisModel
@@ -761,80 +791,43 @@ private fun OpenCodeMessageCard(
     val colors = MaterialTheme.colorScheme
     val selectionHost = LocalUiSelectionHost.current
     val workspace = LocalChatWorkspace.current
-    val bg = if (msg.role == MessageRole.USER) AppColors.userBubble else colors.surfaceContainer
-    val border = colors.onSurface.copy(alpha = 0.08f)
     val cleaned = row.copyableText
-    var copied by remember(msg.id) { mutableStateOf(false) }
     var retry by remember(msg.id) { mutableStateOf<DesktopOpenCodeSnapshot?>(null) }
     retry?.let { shown ->
         ConfirmAction(C.retryReply, C.retryWarning, { retry = null }) { controller.regenerate(msg.id, shown) }
     }
-    Column(
-        Modifier.fillMaxWidth().messagePanel(bg, border).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val roleLabel = when (msg.role) {
-                MessageRole.USER -> "You"
-                MessageRole.ASSISTANT -> "OpenCode" + (msg.modelId?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-                MessageRole.TOOL -> "Tool"
-                MessageRole.SUMMARY -> "Summary"
-                MessageRole.SYSTEM -> "System"
-            }
-            Text(
-                roleLabel,
-                fontWeight = FontWeight.SemiBold,
-                style = ChatType.subtitle,
-                color = colors.primary,
-                modifier = Modifier.weight(1f),
-            )
-            if (msg.isStreaming) Text(L.desktopRender.streamingBadge, style = ChatType.subtitle, color = AppColors.warning)
-            if (cleaned.isNotBlank()) {
-                IconButton(
-                    onClick = { copied = selectionHost.copyText("message", cleaned) },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        if (copied) ChatActionIcons.Check else ChatActionIcons.Copy,
-                        contentDescription = L.common.copy,
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            if (!readOnly && snapshot.currentConversation?.readOnly == false && !msg.isStreaming) {
-                if (cleaned.isNotBlank()) TextButton({
-                    snapshot.input?.let { input ->
-                        controller.changeDraft(input, input.field.insertComposerText(replyQuote(cleaned)))
-                        input.focusRequest++
-                    }
-                }) { Text(C.reply) }
-                if (msg.role == MessageRole.USER && snapshot.input != null) {
-                    val input = snapshot.input
-                    val empty by remember(input) { derivedStateOf { input.field.text.isEmpty() && input.pending == null } }
-                    TextButton({ controller.reuse(snapshot, msg) }, enabled = empty && snapshot.editor?.message?.attachments.isNullOrEmpty()) {
-                        Text(C.reuse)
-                    }
-                }
-            }
-            if (!readOnly && snapshot.currentConversation?.readOnly == false && msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
-                IconButton(
-                    onClick = { retry = snapshot },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        ChatActionIcons.Refresh,
-                        contentDescription = C.retryReply,
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
+    val chatReadOnly = readOnly || snapshot.currentConversation?.readOnly != false
+    val canAct = !chatReadOnly && snapshot.currentConversation?.readOnly == false
+    val input = snapshot.input
+    val reply: (() -> Unit)? = if (canAct && cleaned.isNotBlank() && input != null) {
+        {
+            controller.changeDraft(input, input.field.insertComposerText(replyQuote(cleaned)))
+            input.focusRequest++
         }
+    } else null
+    val onCopy = { selectionHost.copyText("message", cleaned) }
 
-        if (msg.role == MessageRole.USER) {
+    if (msg.role == MessageRole.USER) {
+        val empty by remember(input) {
+            derivedStateOf { input?.field?.text?.isEmpty() == true && input.pending == null }
+        }
+        DesktopChatUserMessage(
+            message = msg,
+            text = row.text,
+            copyText = cleaned,
+            readOnly = !canAct,
+            onCopy = onCopy,
+            onReply = reply,
+            onReuse = if (canAct && input != null) {
+                { controller.reuse(snapshot, msg) }
+            } else null,
+            reuseEnabled = empty && snapshot.editor?.message?.attachments.isNullOrEmpty(),
+        ) {
             if (msg.attachments.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
                     msg.attachments.forEach { att ->
                         if (att.isImage) {
                             val src = att.localUri?.takeIf { it.isNotBlank() } ?: att.path
@@ -849,74 +842,100 @@ private fun OpenCodeMessageCard(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = colors.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.4f)),
                             ) {
                                 Text(
                                     text = att.name,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
                     }
                 }
             }
-            if (row.text.isNotBlank()) {
+        }
+    } else {
+        val roleLabel = when (msg.role) {
+            MessageRole.ASSISTANT -> "OpenCode" + (msg.modelId?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            MessageRole.TOOL -> "Tool"
+            MessageRole.SUMMARY -> "Summary"
+            MessageRole.SYSTEM -> "System"
+            MessageRole.USER -> ""
+        }
+        val meta = msg.tokenUsage?.takeIf { it.totalTokens > 0 || it.costUsd != null }?.let { u ->
+            listOfNotNull(
+                "${C.tokens} ${u.totalTokens} (↑ ${u.promptTokens} ↓ ${u.outputTokens})",
+                u.reasoningTokens.takeIf { it > 0 }?.let { "${C.thinking} $it" },
+                u.costUsd?.let { "${C.cost} ${formatCost(it)}" },
+            ).joinToString(" · ")
+        }
+        DesktopChatAssistantMessage(
+            message = msg,
+            copyText = cleaned,
+            readOnly = !canAct,
+            onCopy = onCopy,
+            meta = meta,
+            onReply = reply,
+            onRetry = if (canAct && msg.role == MessageRole.ASSISTANT && canRetry) {
+                { retry = snapshot }
+            } else null,
+        ) {
+            if (msg.role != MessageRole.ASSISTANT) {
                 Text(
-                    row.text,
-                    style = ChatType.user.copy(textDirection = TextDirection.Content),
-                    color = colors.onSurface,
+                    roleLabel,
+                    fontWeight = FontWeight.SemiBold,
+                    style = ChatType.subtitle,
+                    color = colors.primary,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-        } else if (row.blocks.isNotEmpty()) {
-            DesktopMarkdownBlocks(
-                blocks = row.blocks,
-                messageKey = msg.id,
-                uiState = actions.blocks,
-                onOpenFullOutput = onOpenFullOutput,
-                renderTool = { tc ->
-                    if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
-                        if (!readOnly) OpenCodeQuestionCard(
-                            snapshot,
-                            tc,
-                            tc.questionnaire!!,
-                            controller,
-                            actions.answers.getOrPut(tc.id) { QuestionDraft() },
-                        )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = AppColors.codeBg,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "${tc.name} [${tc.status}]  ${shortPath(tc.command, workspace)}",
-                                    style = ChatType.answer.code.copy(textDirection = TextDirection.Ltr),
-                                    color = AppColors.codeText,
-                                )
-                                DesktopToolOutput(tc, actions, readOnly, onOpenFullOutput) {
-                                    controller.requestToolDetail(tc, owner, msg.conversationId)
+            if (msg.isStreaming) {
+                Text(
+                    L.desktopRender.streamingBadge,
+                    style = ChatType.subtitle,
+                    color = AppColors.warning,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            if (row.blocks.isNotEmpty()) {
+                DesktopMarkdownBlocks(
+                    blocks = row.blocks,
+                    messageKey = msg.id,
+                    uiState = actions.blocks,
+                    onOpenFullOutput = onOpenFullOutput,
+                    renderTool = { tc ->
+                        if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
+                            if (!chatReadOnly) OpenCodeQuestionCard(
+                                snapshot,
+                                tc,
+                                tc.questionnaire!!,
+                                controller,
+                                actions.answers.getOrPut(tc.id) { QuestionDraft() },
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = AppColors.codeBg,
+                                border = BorderStroke(0.5.dp, colors.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        "${tc.name} [${tc.status}]  ${shortPath(tc.command, workspace)}",
+                                        style = ChatType.answer.code.copy(textDirection = TextDirection.Ltr),
+                                        color = AppColors.codeText,
+                                    )
+                                    DesktopToolOutput(tc, actions, readOnly, onOpenFullOutput) {
+                                        controller.requestToolDetail(tc, owner, msg.conversationId)
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-            )
-        }
-
-        msg.tokenUsage?.takeIf { it.totalTokens > 0 || it.costUsd != null }?.let { u ->
-            Text(
-                listOfNotNull(
-                    "${C.tokens} ${u.totalTokens} (↑ ${u.promptTokens} ↓ ${u.outputTokens})",
-                    u.reasoningTokens.takeIf { it > 0 }?.let { "${C.thinking} $it" },
-                    u.costUsd?.let { "${C.cost} ${formatCost(it)}" },
-                ).joinToString(" · "),
-                color = colors.onSurfaceVariant,
-                style = ChatType.subtitle,
-            )
+                    },
+                )
+            }
         }
     }
 }
@@ -1224,18 +1243,16 @@ internal fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller
                     }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(ComposerCornerRadius),
-                color = colors.surfaceContainer,
-                border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().heightIn(min = ComposerMinTotalHeight)
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = ComposerMinTotalHeight)
+                    .desktopComposerPanel()
                     .dragAndDropTarget({ event ->
                         val data = event.awtTransferable
                         input.pending == null && !input.sending && (data.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor) ||
                             data.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.imageFlavor))
                     }, drop),
             ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                     input.error?.let { error ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(error, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
@@ -1301,64 +1318,79 @@ internal fun OpenCodeComposerPanel(snapshot: DesktopOpenCodeSnapshot, controller
                         },
                     )
                     if (help) Text(C.shortcuts, style = ChatType.subtitle, color = colors.onSurfaceVariant)
-                    FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (home) {
-                            TextButton(enabled = pending == null && !input.sending, onClick = {
-                                val picker = FileDialog(parent as? Frame, L.desktopHome.importFile, FileDialog.LOAD)
-                                try {
-                                    picker.isMultipleMode = true
-                                    picker.isVisible = true
-                                    if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
-                                } finally { picker.dispose() }
-                                input.focusRequest++
-                            }) {
-                                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(L.desktopHome.importFile)
-                            }
-                            TextButton(enabled = pending == null && !input.sending, onClick = {
-                                if (field.text.isEmpty()) change(TextFieldValue("/", TextRange(1)))
-                                focus.requestFocus()
-                                input.focusRequest++
-                            }) {
-                                Icon(Icons.Outlined.Terminal, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(L.desktopHome.tools)
-                            }
-                            IconButton(enabled = pending == null && !input.sending, onClick = {
-                                input.error = L.desktopHome.voiceUnavailable
-                                focus.requestFocus()
-                            }) {
-                                Icon(Icons.Outlined.Mic, L.desktopHome.mic, Modifier.size(20.dp))
-                            }
+                            DesktopComposerIconButton(
+                                icon = Icons.Outlined.FolderOpen,
+                                label = L.desktopHome.importFile,
+                                enabled = pending == null && !input.sending,
+                                onClick = {
+                                    val picker = FileDialog(parent as? Frame, L.desktopHome.importFile, FileDialog.LOAD)
+                                    try {
+                                        picker.isMultipleMode = true
+                                        picker.isVisible = true
+                                        if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
+                                    } finally { picker.dispose() }
+                                    input.focusRequest++
+                                },
+                            )
+                            DesktopComposerIconButton(
+                                icon = Icons.Outlined.Terminal,
+                                label = L.desktopHome.tools,
+                                enabled = pending == null && !input.sending,
+                                onClick = {
+                                    if (field.text.isEmpty()) change(TextFieldValue("/", TextRange(1)))
+                                    focus.requestFocus()
+                                    input.focusRequest++
+                                },
+                            )
+                            DesktopComposerIconButton(
+                                icon = Icons.Outlined.Mic,
+                                label = L.desktopHome.mic,
+                                enabled = pending == null && !input.sending,
+                                onClick = {
+                                    input.error = L.desktopHome.voiceUnavailable
+                                    focus.requestFocus()
+                                },
+                            )
                         } else {
-                            TextButton(enabled = pending == null && !input.sending, onClick = {
-                                val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
-                                try {
-                                    picker.isMultipleMode = true
-                                    picker.isVisible = true
-                                    if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
-                                } finally { picker.dispose() }
-                                input.focusRequest++
-                            }) { Text(C.attach) }
-                            TextButton({ help = !help }) { Text(C.keys) }
+                            DesktopComposerIconButton(
+                                icon = Icons.Outlined.AttachFile,
+                                label = C.attach,
+                                enabled = pending == null && !input.sending,
+                                onClick = {
+                                    val picker = FileDialog(parent as? Frame, C.attach, FileDialog.LOAD)
+                                    try {
+                                        picker.isMultipleMode = true
+                                        picker.isVisible = true
+                                        if (picker.files.isNotEmpty()) controller.attach(input, AttachmentBatch(picker.files.toList()))
+                                    } finally { picker.dispose() }
+                                    input.focusRequest++
+                                },
+                            )
+                            DesktopComposerIconButton(
+                                icon = Icons.Outlined.Keyboard,
+                                label = C.keys,
+                                onClick = { help = !help },
+                            )
                         }
+                        Spacer(Modifier.weight(1f))
                         if (snapshot.isStreaming) {
-                            TextButton({ stopping = true }) { Text(C.stop, color = colors.error) }
+                            DesktopComposerStopButton(
+                                onClick = { stopping = true },
+                                enabled = snapshot.turn != null,
+                            )
                         }
-                        if (home) {
-                            FilledIconButton(onClick = ::send, enabled = canSend, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.Send,
-                                    contentDescription = if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        } else {
-                            Button(onClick = ::send, enabled = canSend) {
-                                Text(if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send)
-                            }
-                        }
+                        DesktopComposerSendButton(
+                            enabled = canSend,
+                            queue = snapshot.isStreaming || snapshot.queueView != null,
+                            label = if (snapshot.isStreaming || snapshot.queueView != null) C.queue else C.send,
+                            onClick = ::send,
+                        )
                     }
                 }
             }

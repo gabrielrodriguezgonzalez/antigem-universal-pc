@@ -51,10 +51,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -117,16 +121,15 @@ internal fun CodexChatPane(
 
     EtaSurface(chatScheme) {
         val colors = MaterialTheme.colorScheme
-        Column(
-            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).testTag("desktop-chat-stage"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        val density = LocalDensity.current
+        var footerHeight by remember { mutableStateOf(0.dp) }
+        Column(modifier.fillMaxSize().testTag("desktop-chat-stage")) {
             if (snapshot.disabled) {
-                Text(C.disabled, color = colors.error)
+                Text(C.disabled, color = colors.error, modifier = Modifier.padding(16.dp))
                 return@Column
             }
             if (snapshot.probing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(Modifier.padding(16.dp).fillMaxWidth())
                 return@Column
             }
             if (snapshot.sessionBusy) {
@@ -134,7 +137,7 @@ internal fun CodexChatPane(
                     shape = RoundedCornerShape(12.dp),
                     color = AppColors.warningContainer,
                     border = BorderStroke(1.dp, AppColors.warning),
-                    modifier = Modifier.fillMaxWidth().testTag("session-busy-banner"),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().testTag("session-busy-banner"),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(L.desktopNav.sessionBusyTitle, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
@@ -149,7 +152,7 @@ internal fun CodexChatPane(
                     shape = RoundedCornerShape(10.dp),
                     color = AppColors.warningContainer,
                     border = BorderStroke(1.dp, AppColors.warning),
-                    modifier = Modifier.fillMaxWidth().testTag("missing-workspace-banner"),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().testTag("missing-workspace-banner"),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -161,25 +164,33 @@ internal fun CodexChatPane(
                 }
             }
             snapshot.storageProblem?.let {
-                Text("${C.storageProblem} (${it.name})", color = colors.error)
+                Text("${C.storageProblem} (${it.name})", color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             snapshot.sessionError?.let {
-                Text(it, color = colors.error)
+                Text(it, color = colors.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             if (!snapshot.sessionReady) {
-                snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = colors.error)
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = colors.error)
+                    }
+                    if (snapshot.codexState == CodexState.SIGNED_OUT) {
+                        Text(C.signedOutHint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
                 }
-                if (snapshot.codexState == CodexState.SIGNED_OUT) {
-                    Text(C.signedOutHint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
                 return@Column
             }
 
-            CodexControlsBar(snapshot, controller, onSelectWorkspace)
             snapshot.pendingProviderSwitch?.let { sw ->
-                Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surfaceContainerHigh,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(L.codex.providers.switchProviderInThisChat, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                         Text(
@@ -198,25 +209,40 @@ internal fun CodexChatPane(
 
             val current = snapshot.currentConversation
             if (current == null) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(C.emptyThread, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = controller::newChat) { Text(C.newChat) }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(C.emptyThread, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = controller::newChat) { Text(C.newChat) }
+                    snapshot.lastToast?.let {
+                        Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             } else {
                 if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
                 snapshot.conversationError?.let { error ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(error, Modifier.weight(1f), color = colors.error)
                         TextButton({ selectionHost.copyText(C.threads, error) }) { Text(L.common.copy) }
                     }
                 }
-                if (snapshot.isStreaming) Text(C.working, style = ChatType.subtitle, color = colors.primary)
-                snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                snapshot.notice?.let {
+                    Text(
+                        it,
+                        color = AppColors.warning,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
                 blockedLinkNotice?.let { notice ->
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -249,6 +275,7 @@ internal fun CodexChatPane(
                                 loadOlder = { controller.loadOlder(owner, current.id) },
                                 trim = { controller.trimFeed(owner, current.id) },
                                 loadFailed = snapshot.conversationError != null,
+                                bottomPadding = footerHeight,
                                 modifier = Modifier.fillMaxSize(),
                                 jumpToMessageKey = jumpToMessageKey,
                                 onJumpHandled = { jumpToMessageKey = null },
@@ -266,22 +293,34 @@ internal fun CodexChatPane(
                             }
                         }
                     }
-                }
-
-                if (snapshot.pendingApprovals.isNotEmpty()) {
-                    key(snapshot.feedOwner, current.id) {
-                        ApprovalsPanel(snapshot, controller)
+                    DesktopChatFooter(
+                        modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged {
+                            footerHeight = with(density) { it.height.toDp() }
+                        },
+                    ) {
+                        if (snapshot.isStreaming) {
+                            Text(
+                                C.working,
+                                style = ChatType.subtitle,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                        CodexControlsBar(snapshot, controller, onSelectWorkspace)
+                        if (snapshot.pendingApprovals.isNotEmpty()) {
+                            key(snapshot.feedOwner, current.id) {
+                                ApprovalsPanel(snapshot, controller)
+                            }
+                        }
+                        key(snapshot.input) {
+                            QueuePanel(snapshot, controller)
+                            ComposerPanel(snapshot, controller, parent)
+                        }
+                        snapshot.lastToast?.let {
+                            Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
-
-                key(snapshot.input) {
-                    QueuePanel(snapshot, controller)
-                    ComposerPanel(snapshot, controller, parent)
-                }
-            }
-
-            snapshot.lastToast?.let {
-                Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -385,49 +424,56 @@ private fun CodexControlsBar(
     onSelectWorkspace: (Project?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DropdownChoice(
-            label = C.workspace,
-            current = snapshot.selectedWorkspace?.name ?: C.noWorkspace,
-            options = listOf<Pair<String, () -> Unit>>(C.noWorkspace to { onSelectWorkspace(null) }) +
-                snapshot.projects.map { p -> p.name to { onSelectWorkspace(p) } },
-            tag = "codex-workspace-picker",
-        )
-        val modelName = snapshot.availableModels.firstOrNull { it.id == snapshot.selectedModelId }?.displayName
-            ?: snapshot.selectedModelId.ifBlank { L.common.default }
-        DropdownChoice(
-            label = C.model,
-            current = modelName,
-            options = snapshot.availableModels.map { m ->
-                val label = if (m.baseName.isNotBlank()) "${m.displayName} · ${m.baseName}" else m.displayName
-                label to { controller.selectModel(m.id) }
-            },
-        )
-        if (snapshot.efforts.isNotEmpty()) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             DropdownChoice(
-                label = C.effort,
-                current = snapshot.effort.ifBlank { L.common.default },
-                options = snapshot.efforts.map { e -> e to { controller.selectEffort(e) } },
+                label = C.workspace,
+                current = snapshot.selectedWorkspace?.name ?: C.noWorkspace,
+                options = listOf<Pair<String, () -> Unit>>(C.noWorkspace to { onSelectWorkspace(null) }) +
+                    snapshot.projects.map { p -> p.name to { onSelectWorkspace(p) } },
+                tag = "codex-workspace-picker",
             )
+            val modelName = snapshot.availableModels.firstOrNull { it.id == snapshot.selectedModelId }?.displayName
+                ?: snapshot.selectedModelId.ifBlank { L.common.default }
+            DropdownChoice(
+                label = C.model,
+                current = modelName,
+                options = snapshot.availableModels.map { m ->
+                    val label = if (m.baseName.isNotBlank()) "${m.displayName} · ${m.baseName}" else m.displayName
+                    label to { controller.selectModel(m.id) }
+                },
+            )
+            if (snapshot.efforts.isNotEmpty()) {
+                DropdownChoice(
+                    label = C.effort,
+                    current = snapshot.effort.ifBlank { L.common.default },
+                    options = snapshot.efforts.map { e -> e to { controller.selectEffort(e) } },
+                )
+            }
+            DropdownChoice(
+                label = C.approvals,
+                current = snapshot.permissionMode,
+                options = CodexPolicy.MODES.map { mode -> mode to { controller.setPermissionMode(mode) } },
+            )
+            DesktopControlChip(
+                text = C.planMode,
+                selected = snapshot.planMode,
+                onClick = { controller.setPlanMode(!snapshot.planMode) },
+            )
+            if (snapshot.planMode && snapshot.lastPlan != null && !snapshot.isStreaming) {
+                DesktopControlChip(
+                    text = C.implementPlan,
+                    leadingIcon = Icons.Outlined.PlayArrow,
+                    onClick = { controller.implementPlan(snapshot) },
+                )
+            }
         }
-        DropdownChoice(
-            label = C.approvals,
-            current = snapshot.permissionMode,
-            options = CodexPolicy.MODES.map { mode -> mode to { controller.setPermissionMode(mode) } },
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(snapshot.planMode, { controller.setPlanMode(it) })
-            Text(C.planMode, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
-        }
-        if (snapshot.planMode && snapshot.lastPlan != null && !snapshot.isStreaming) {
-            OutlinedButton(onClick = { controller.implementPlan(snapshot) }) { Text(C.implementPlan) }
-        }
+        snapshot.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.labelSmall) }
     }
-    snapshot.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.labelSmall) }
 }
 
 @Composable
@@ -439,12 +485,13 @@ private fun DropdownChoice(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(
-            onClick = { if (options.isNotEmpty()) expanded = true },
+        DesktopControlChip(
+            text = "$label · $current",
+            showChevron = true,
+            enabled = options.isNotEmpty(),
+            onClick = { expanded = true },
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
-        ) {
-            Text("$label: $current", maxLines = 1)
-        }
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DisableSelection {
                 options.forEach { (text, action) ->
@@ -473,80 +520,43 @@ private fun MessageCard(
     val colors = MaterialTheme.colorScheme
     val selectionHost = LocalUiSelectionHost.current
     val workspace = LocalChatWorkspace.current
-    val bg = if (msg.role == MessageRole.USER) AppColors.userBubble else colors.surfaceContainer
-    val border = colors.onSurface.copy(alpha = 0.08f)
     val cleaned = row.copyableText
-    var copied by remember(msg.id) { mutableStateOf(false) }
     var retry by remember(msg.id) { mutableStateOf<DesktopCodexSnapshot?>(null) }
     retry?.let { shown ->
         ConfirmAction(C.retryReply, C.retryWarning, { retry = null }) { controller.regenerate(msg.id, shown) }
     }
-    Column(
-        Modifier.fillMaxWidth().messagePanel(bg, border).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val roleLabel = when (msg.role) {
-                MessageRole.USER -> "You"
-                MessageRole.ASSISTANT -> "Codex" + (msg.modelId?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-                MessageRole.TOOL -> "Tool"
-                MessageRole.SUMMARY -> "Summary"
-                MessageRole.SYSTEM -> "System"
-            }
-            Text(
-                roleLabel,
-                fontWeight = FontWeight.SemiBold,
-                style = ChatType.subtitle,
-                color = colors.primary,
-                modifier = Modifier.weight(1f),
-            )
-            if (msg.isStreaming) Text(L.desktopRender.streamingBadge, style = ChatType.subtitle, color = AppColors.warning)
-            if (cleaned.isNotBlank()) {
-                IconButton(
-                    onClick = { copied = selectionHost.copyText("message", cleaned) },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        if (copied) ChatActionIcons.Check else ChatActionIcons.Copy,
-                        contentDescription = L.common.copy,
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            if (!readOnly && snapshot.currentConversation?.readOnly == false && !msg.isStreaming) {
-                if (cleaned.isNotBlank()) TextButton({
-                    snapshot.input?.let { input ->
-                        controller.changeDraft(input, input.field.insertComposerText(replyQuote(cleaned)))
-                        input.focusRequest++
-                    }
-                }) { Text(C.reply) }
-                if (msg.role == MessageRole.USER && snapshot.input != null) {
-                    val input = snapshot.input
-                    val empty by remember(input) { derivedStateOf { input.field.text.isEmpty() && input.pending == null } }
-                    TextButton({ controller.reuse(snapshot, msg) }, enabled = empty && snapshot.editor?.message?.attachments.isNullOrEmpty()) {
-                        Text(C.reuse)
-                    }
-                }
-            }
-            if (!readOnly && snapshot.currentConversation?.readOnly == false && msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
-                IconButton(
-                    onClick = { retry = snapshot },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        ChatActionIcons.Refresh,
-                        contentDescription = C.retryReply,
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
+    val chatReadOnly = readOnly || snapshot.currentConversation?.readOnly != false
+    val canAct = !chatReadOnly && snapshot.currentConversation?.readOnly == false
+    val input = snapshot.input
+    val reply: (() -> Unit)? = if (canAct && cleaned.isNotBlank() && input != null) {
+        {
+            controller.changeDraft(input, input.field.insertComposerText(replyQuote(cleaned)))
+            input.focusRequest++
         }
+    } else null
+    val onCopy = { selectionHost.copyText("message", cleaned) }
 
-        if (msg.role == MessageRole.USER) {
+    if (msg.role == MessageRole.USER) {
+        val empty by remember(input) {
+            derivedStateOf { input?.field?.text?.isEmpty() == true && input.pending == null }
+        }
+        DesktopChatUserMessage(
+            message = msg,
+            text = row.text,
+            copyText = cleaned,
+            readOnly = !canAct,
+            onCopy = onCopy,
+            onReply = reply,
+            onReuse = if (canAct && input != null) {
+                { controller.reuse(snapshot, msg) }
+            } else null,
+            reuseEnabled = empty && snapshot.editor?.message?.attachments.isNullOrEmpty(),
+        ) {
             if (msg.attachments.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
                     msg.attachments.forEach { att ->
                         if (att.isImage) {
                             val src = att.localUri?.takeIf { it.isNotBlank() } ?: att.path
@@ -561,79 +571,104 @@ private fun MessageCard(
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = colors.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.4f)),
                             ) {
                                 Text(
                                     text = att.name,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
                     }
                 }
             }
-            if (row.text.isNotBlank()) {
+        }
+    } else {
+        val roleLabel = when (msg.role) {
+            MessageRole.ASSISTANT -> "Codex" + (msg.modelId?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            MessageRole.TOOL -> "Tool"
+            MessageRole.SUMMARY -> "Summary"
+            MessageRole.SYSTEM -> "System"
+            MessageRole.USER -> ""
+        }
+        val meta = msg.tokenUsage?.takeIf { it.totalTokens > 0 || it.costUsd != null }?.let { u ->
+            listOfNotNull(
+                "${C.tokens} ${u.totalTokens} (↑ ${u.promptTokens} ↓ ${u.outputTokens})",
+                u.reasoningTokens.takeIf { it > 0 }?.let { "${C.thinking} $it" },
+                u.costUsd?.let { "${C.cost} ${formatCost(it)}" },
+            ).joinToString(" · ")
+        }
+        DesktopChatAssistantMessage(
+            message = msg,
+            copyText = cleaned,
+            readOnly = !canAct,
+            onCopy = onCopy,
+            meta = meta,
+            onReply = reply,
+            onRetry = if (canAct && msg.role == MessageRole.ASSISTANT && canRetry) {
+                { retry = snapshot }
+            } else null,
+        ) {
+            if (msg.role != MessageRole.ASSISTANT) {
                 Text(
-                    row.text,
-                    style = ChatType.user.copy(textDirection = TextDirection.Content),
-                    color = colors.onSurface,
+                    roleLabel,
+                    fontWeight = FontWeight.SemiBold,
+                    style = ChatType.subtitle,
+                    color = colors.primary,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-        } else if (row.blocks.isNotEmpty()) {
-            DesktopMarkdownBlocks(
-                blocks = row.blocks,
-                messageKey = msg.id,
-                uiState = actions.blocks,
-                onOpenFullOutput = onOpenFullOutput,
-                renderTool = { tc ->
-                    if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
-                        if (!readOnly && snapshot.question?.key?.let { CodexTranscript.questionToolId(it) } == tc.id) QuestionCard(
-                            snapshot,
-                            tc,
-                            tc.questionnaire!!,
-                            controller,
-                            actions.answers.getOrPut(snapshot.question.key) { QuestionDraft() },
-                        )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = AppColors.codeBg,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "${tc.name} [${tc.status}]  ${shortPath(tc.command, workspace)}",
-                                    style = ChatType.answer.code.copy(textDirection = TextDirection.Ltr),
-                                    color = AppColors.codeText,
-                                )
-                                DesktopToolOutput(tc, actions, readOnly, onOpenFullOutput) {
-                                    controller.requestToolDetail(tc, owner, msg.conversationId)
+            if (msg.isStreaming) {
+                Text(
+                    L.desktopRender.streamingBadge,
+                    style = ChatType.subtitle,
+                    color = AppColors.warning,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            if (row.blocks.isNotEmpty()) {
+                DesktopMarkdownBlocks(
+                    blocks = row.blocks,
+                    messageKey = msg.id,
+                    uiState = actions.blocks,
+                    onOpenFullOutput = onOpenFullOutput,
+                    renderTool = { tc ->
+                        if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
+                            if (!chatReadOnly && snapshot.question?.key?.let { CodexTranscript.questionToolId(it) } == tc.id) QuestionCard(
+                                snapshot,
+                                tc,
+                                tc.questionnaire!!,
+                                controller,
+                                actions.answers.getOrPut(snapshot.question.key) { QuestionDraft() },
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = AppColors.codeBg,
+                                border = BorderStroke(0.5.dp, colors.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        "${tc.name} [${tc.status}]  ${shortPath(tc.command, workspace)}",
+                                        style = ChatType.answer.code.copy(textDirection = TextDirection.Ltr),
+                                        color = AppColors.codeText,
+                                    )
+                                    DesktopToolOutput(tc, actions, readOnly, onOpenFullOutput) {
+                                        controller.requestToolDetail(tc, owner, msg.conversationId)
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-            )
-        }
-
-        msg.tokenUsage?.takeIf { it.totalTokens > 0 || it.costUsd != null }?.let { u ->
-            Text(
-                listOfNotNull(
-                    "${C.tokens} ${u.totalTokens} (↑ ${u.promptTokens} ↓ ${u.outputTokens})",
-                    u.reasoningTokens.takeIf { it > 0 }?.let { "${C.thinking} $it" },
-                    u.costUsd?.let { "${C.cost} ${formatCost(it)}" },
-                ).joinToString(" · "),
-                color = colors.onSurfaceVariant,
-                style = ChatType.subtitle,
-            )
+                    },
+                )
+            }
         }
     }
 }
 
-/** Fetch full output only on demand. An unsuccessful fetch can be retried or collapsed. */
 @Composable
 internal fun DesktopToolOutput(
     tool: ToolCall,

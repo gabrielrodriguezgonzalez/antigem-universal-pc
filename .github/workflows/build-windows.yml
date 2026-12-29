@@ -22,7 +22,7 @@ jobs:
   windows-exe:
     runs-on: windows-latest
     env:
-      PC_VERSION: '1.0.15'
+      PC_VERSION: '1.0.16'
       WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
     steps:
       - name: Checkout
@@ -128,19 +128,16 @@ jobs:
           body: |
             Instalador Windows de AntiGem Universal PC, compilado en GitHub Actions.
 
-            **Novedades 1.0.15:** corrige el error nativo al reintentar respuestas, la instalación
-            de `adb` sin VPN, los certificados `CERT_NOT_YET_VALID` y recortes de la interfaz:
-            - **Diálogos y menús** ya no fallan con «layouts are not part of the same hierarchy» al
-              pulsar «Reintentar respuesta» u abrir diálogos sobre el chat (el feed usa selección de
-              texto propia y los diálogos/overlays heredaban su registro de selección).
-            - **`adb`/fastboot sin VPN:** la descarga de platform-tools prueba en orden el CDN
-              redirector de Google, `dl.google.com` y el espejo de Tencent, con descarga reanudable.
-            - **`CERT_NOT_YET_VALID`:** diagnóstico claro cuando el reloj de Windows está atrasado
-              (pasos para sincronizar hora/zona y aviso de VPN/proxy) y aviso al arrancar si el reloj
-              del PC está desincronizado.
-            - **Interfaz:** el inicio LIX se centra y hace scroll en ventanas bajas sin cortar el
-              composer ni las sugerencias; el rail de iconos se desplaza si no cabe; chips de
-              Apariencia y botones de REA se ajustan en varias filas; título de Ajustes con elipsis.
+            **Novedades 1.0.16:** rediseño del chat de escritorio con la interfaz de AntiGem:
+            - **Mensajes:** las respuestas del asistente se muestran directamente sobre el lienzo,
+              sin tarjetas ni cabeceras de rol; los mensajes del usuario usan una burbuja alineada a
+              la derecha con acciones compactas (copiar, citar, editar como nuevo).
+            - **Composer y footer:** panel de cristal con degradado inferior, chips discretos para
+              workspace/modelo/agente/permisos en OpenCode y Codex, y botones de adjuntar, atajos,
+              detener y enviar/encolar con iconos.
+            - **Inicio:** se retira el orbe decorativo y se simplifica la bienvenida del inicio LIX y
+              del chat vacío de OpenCode.
+            - **Chat:** botón flotante para saltar al último mensaje cuando el historial está desplazado.
 
             **Incluye 1.0.14:** corrige la instalación incompleta de REA y el gasto inmediato de
             tokens de OpenCode:

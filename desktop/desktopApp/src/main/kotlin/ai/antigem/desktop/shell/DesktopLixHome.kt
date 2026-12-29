@@ -318,23 +318,6 @@ private fun DesktopLixCenter(
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(modifier) {
         val viewport = maxHeight
-        // Soft gradient wash behind the orb, local to the home card.
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-90).dp)
-                .size(460.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            Color(0xFF7C3AED).copy(alpha = 0.12f),
-                            Color(0xFF10B981).copy(alpha = 0.05f),
-                            Color.Transparent,
-                        )
-                    )
-                ),
-        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -378,16 +361,15 @@ private fun DesktopLixCenter(
                 OpenCodeControlsBar(snapshot, openCode) { project -> nav.requestWorkspaceSwitch(project) }
                 Spacer(Modifier.height(8.dp))
             }
-            OpenCodeHomeOrb()
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier.widthIn(max = 620.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     L.desktopHome.greeting,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
                     textAlign = TextAlign.Center,

@@ -4,19 +4,30 @@ package ai.antigem.desktop.shell
 
 import ai.antigem.desktop.DesktopDiagnostics
 import ai.antigem.desktop.render.DesktopBlockUiState
+import ai.antigem.i18n.L
 import ai.antigem.ui.chat.*
+import ai.antigem.ui.components.uiSurfacePanel
 import ai.antigem.ui.foundation.LocalUiSelectionHost
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -43,6 +54,7 @@ internal fun DesktopChatFeed(
     loadOlder: () -> Unit,
     trim: () -> Unit,
     loadFailed: Boolean = false,
+    bottomPadding: Dp = 14.dp,
     modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 460.dp),
     jumpToMessageKey: String? = null,
     onJumpHandled: () -> Unit = {},
@@ -106,23 +118,43 @@ internal fun DesktopChatFeed(
 
             BoxWithConstraints(modifier) {
                 val side = ((maxWidth - MaxChatContentWidth) / 2).coerceAtLeast(0.dp)
+                val scope = rememberCoroutineScope()
+                val showJump by remember { derivedStateOf { state.canScrollForward } }
                 LocalUiSelectionHost.current.Selectable {
                     WindowedChatFeed(
                         rows, state,
                         modifier = Modifier.fillMaxWidth().testTag("chat-feed")
                             .onFocusChanged { focused = it.hasFocus }
                             .feedKeys(state).focusable(),
-                        contentPadding = PaddingValues(start = side, top = 10.dp, end = side, bottom = 14.dp),
+                        contentPadding = PaddingValues(start = side, top = 10.dp, end = side, bottom = bottomPadding + 14.dp),
                     ) { _, item ->
                         when (item) {
                             DesktopOlderLoader -> FeedOlderLoaderRow(window.olderStopped, onRetry = if (!loadFailed || !hasOlder || window.hasAbove) null else {
                                 { window.requestOlder(messages, state, loadOlder) }
                             })
-                            is DesktopMessageRow -> Box(Modifier.padding(bottom = 10.dp)) {
-                                row(item, actions, readOnly)
-                            }
+                            is DesktopMessageRow -> row(item, actions, readOnly)
                             else -> error("Unknown desktop feed row")
                         }
+                    }
+                }
+                if (showJump) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 20.dp, bottom = bottomPadding + 10.dp)
+                            .size(40.dp)
+                            .uiSurfacePanel(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = L.chat.screen.jumpToBottom) {
+                                scope.launch { state.scrollToItem(rows.lastIndex) }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = L.chat.screen.jumpToBottom,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
