@@ -1,3 +1,34 @@
+## 1.0.16: rediseño del chat de escritorio con la interfaz Eta de AntiGem
+
+- **Paso 1 (chat desktop) completado:** OpenCode y Codex comparten ahora
+  `DesktopChatComponents.kt` (`DesktopChatUserMessage`, `DesktopChatAssistantMessage`,
+  `DesktopMessageActionButton`, `DesktopChatFooter`, `DesktopControlChip`,
+  `DesktopComposerIconButton`, `DesktopComposerSendButton`, `DesktopComposerStopButton`,
+  `DesktopComposerPanel`/`Modifier.desktopComposerPanel()` y `DesktopChatCardSurface`).
+- **Mensajes:** el mensaje del usuario es una burbuja alineada a la derecha
+  (`surfaceContainerHigh`, forma 22/22/4/22, máximo 520 dp) con adjuntos encima y acciones
+  compactas (copiar, citar, editar como nuevo). La respuesta del asistente se dibuja directamente
+  sobre el lienzo (sin tarjeta ni cabecera de rol) con meta de tokens/coste y acciones copiar,
+  citar y reintentar; solo TOOL/SUMMARY/SYSTEM muestran etiqueta. Se conservan el render de
+  bloques Markdown, herramientas, preguntas, adjuntos y reintento con confirmación.
+- **Footer y composer:** el footer usa el degradado vertical Eta (0% transparente, 26% 86%,
+  55% 98%, 100% opaco), columna de 820 dp y padding 14/14/14/10; el feed recibe
+  `bottomPadding = footerHeight` medido con `onSizeChanged` para que el último mensaje no quede
+  tapado. El composer replica `composerPanel` (cristal con `appGlassPanel` y fallback
+  `surfaceContainer` + borde 0.5 dp), interior 10×8, editor 6×5 con mínimo 56 dp, fila de
+  acciones de 48 dp y botones de icono (40 dp/24 dp) más enviar/encolar y detener circulares
+  de 32 dp. Se conservan adjuntos, `/`, menciones, drag&drop, cola, `compact`, `/stop`, atajos
+  y las acciones de inicio (importar, herramientas, micrófono).
+- **Controles e inicio:** workspace/modelo/agente/permisos/plan/thinking usan
+  `DesktopControlChip`; se retiran el orbe de bienvenida y el lavado radial del inicio LIX y del
+  chat vacío de OpenCode, con saludo `headlineSmall` y espaciado compacto.
+- **Feed:** nuevo botón flotante «Ir al final» (`uiSurfacePanel(CircleShape)`) cuando hay
+  historial por debajo; el espaciado entre mensajes pasa a los propios mensajes.
+- **Validación:** CI `52584053570` ✅. Instalador
+  `AntiGem-Universal-PC-1.0.16-x64.exe` (182.517.248 bytes, SHA-256
+  `c69448041dd681d51ea0181de58f3a312488e06db337d9cd1b528a9e806271c4`). Release
+  `pc-v1.0.16-phase1` publicada; commit `102fd03`.
+
 ## 1.0.15: diálogos sobre el chat, adb sin VPN, CERT_NOT_YET_VALID y recortes de interfaz
 
 - **Error nativo «layouts are not part of the same hierarchy»:** el feed del chat desktop envuelve los
